@@ -173,9 +173,12 @@ function Barriere({ d, onChange }: { d: Dati; onChange: () => void }) {
   };
   const decidi = async (id: string, decision: "approve" | "reject") => {
     setBusy(id);
+    setEsito(null);
     try {
       await api(`/intelligence/proposals/${id}`, { json: { decision } });
       onChange();
+    } catch (e) {
+      setEsito((e as Error).message);
     } finally {
       setBusy(null);
     }
@@ -206,6 +209,7 @@ function Barriere({ d, onChange }: { d: Dati; onChange: () => void }) {
               </motion.li>
             ))}
           </ul>
+          {esito && <p role="alert" className="mt-2 text-[13.5px] text-crit">{esito}</p>}
           <p className="mt-2 text-[12.5px] text-ink-3">Una categoria entra in uso solo dopo l&apos;approvazione di una persona.</p>
         </section>
       )}
@@ -266,7 +270,7 @@ function Dove({ d }: { d: Dati }) {
               </div>
               <p className="text-[13px] leading-relaxed text-ink-3">
                 {r.returned > 0 ? <>{r.returned} lettere tornate indietro</> : "nessuna lettera tornata"}
-                {r.unreachable > 0 && <><br /><Link href={`/control/persone?bucket=da_raggiungere&district=${encodeURIComponent(r.district)}`} className="text-persona-text hover:underline">{r.unreachable === 1 ? "per 1 serve una persona" : `per ${r.unreachable} serve una persona`}</Link></>}
+                {r.unreachable > 0 && <><br /><Link href={`/control/persone?district=${encodeURIComponent(r.district)}`} className="text-persona-text hover:underline">{r.unreachable === 1 ? "per 1 serve una persona" : `per ${r.unreachable} serve una persona`}</Link></>}
               </p>
             </li>
           );

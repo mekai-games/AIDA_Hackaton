@@ -1,5 +1,5 @@
 "use client";
-import { Check, ChevronDown, Loader2, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { FiloAttesa, FiloStato } from "@/components/aida/Filo";
@@ -8,7 +8,7 @@ import { Tessera } from "@/components/aida/Tessera";
 import { CallScene } from "@/components/control/CallScene";
 import { Segmenti } from "@/components/control/Segmenti";
 import { Button } from "@/components/ui/Button";
-import { api, ApiError, useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { fmtDateTime, fmtDayLong, fmtDuration, fmtPct, fmtTime } from "@/lib/format";
 import { useLiveRefresh } from "@/lib/live";
 import { cn } from "@/lib/utils";
@@ -55,8 +55,7 @@ export function PersonPanel({ citizenId, autoCall, onClose }: { citizenId: strin
   const [tab, setTab] = useState<"storia" | "profilo" | "confermare">("storia");
   const [call, setCall] = useState<null | "interattiva" | "copione">(autoCall ? "interattiva" : null);
   const [why, setWhy] = useState(false);
-  const [sms, setSms] = useState<{ state: "idle" | "busy" | "done"; msg?: string; needReason?: string }>({ state: "idle" });
-  const [reason, setReason] = useState("");
+  const [erroreFatto, setErroreFatto] = useState<string | null>(null);
 
   const inv = data ? data.invitations.find((i) => i.id === data.currentInvitationId) ?? data.invitations[0] : null;
 
@@ -74,20 +73,13 @@ export function PersonPanel({ citizenId, autoCall, onClose }: { citizenId: strin
   const pending = data.facts.filter((f) => f.status === "pending");
   const agire = ["contattare", "attendere", "operatore"].includes(data.nextContact.status);
 
-  async function sendSms(override?: string) {
-    if (!inv) return;
-    setSms({ state: "busy" });
-    try {
-      const r = await api<{ sent: boolean; reason?: string; simulated?: boolean }>(`/invitations/${inv.id}/sms`, { json: override ? { override } : {} });
-      setSms(r.sent ? { state: "done", msg: r.simulated ? "SMS simulato inviato" : "SMS inviato" } : { state: "idle", msg: r.reason });
-      void reload(true);
-    } catch (e) {
-      const err = e as ApiError;
-      setSms(err.code === "confirmation_required" ? { state: "idle", needReason: err.message } : { state: "idle", msg: err.message });
-    }
-  }
   async function decide(id: string, decision: "approve" | "reject") {
-    await api(`/facts/${id}`, { json: { decision } });
+    setErroreFatto(null);
+    try {
+      await api(`/facts/${id}`, { json: { decision } });
+    } catch (e) {
+      setErroreFatto((e as Error).message);
+    }
     void reload(true);
   }
 
@@ -153,27 +145,13 @@ export function PersonPanel({ citizenId, autoCall, onClose }: { citizenId: strin
                 </motion.div>
               )}
             </AnimatePresence>
-            {agire && (
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Button size="lg" onClick={() => setCall("interattiva")}>Chiama ora</Button>
-                {c.mobile && (
-                  sms.state === "done" ? (
-                    <span className="inline-flex h-11 items-center gap-1.5 px-2 text-[14px] font-medium text-ok"><Check className="size-4" />{sms.msg}</span>
-                  ) : (
-                    <Button size="lg" variant="secondary" disabled={sms.state === "busy"} onClick={() => sendSms()}>{sms.state === "busy" && <Loader2 className="animate-spin" />}Invia SMS</Button>
-                  )
-                )}
-                {c.demo === "maria" && <button onClick={() => setCall("copione")} className="h-11 rounded-control px-3 text-[14px] font-medium text-accent hover:bg-surface/70">Copione demo</button>}
-              </div>
-            )}
-            {sms.msg && sms.state !== "done" && <p className="mt-2 text-[13px] text-persona-text">{sms.msg}</p>}
-            {sms.needReason && (
-              <div className="mt-3">
-                <p className="text-[13px] text-persona-text">{sms.needReason}</p>
-                <div className="mt-2 flex gap-2">
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivazione (resta nel registro)" className="h-10 flex-1 rounded-control bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-thread" />
-                  <Button disabled={reason.trim().length < 5} onClick={() => sendSms(reason.trim())}>Invia comunque</Button>
-                </div>
+            <p className="mt-4 border-t border-line-strong/40 pt-3 text-[13px] leading-snug text-ink-2">
+              {data.nextContact.status === "operatore" ? "Aida ha passato il caso a una persona: lo trovi in Casi, con il volontario proposto." : agire ? "Aida contatta da sola, con questo canale e in questa fascia. Nessuna azione richiesta." : "Nessun contatto in programma."}
+            </p>
+            {c.demo && agire && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button size="sm" variant="secondary" onClick={() => setCall(c.demo === "maria" ? "copione" : "interattiva")}>{c.demo === "maria" ? "Ascolta Aida al telefono" : `Rispondi tu al posto di ${c.name.split(" ")[0]}`}</Button>
+                <span className="text-[12px] text-ink-3">Dimostrazione simulata</span>
               </div>
             )}
           </section>
@@ -187,6 +165,7 @@ export function PersonPanel({ citizenId, autoCall, onClose }: { citizenId: strin
         {tab === "profilo" && <Profilo data={data} />}
         {tab === "confermare" && (
           <div className="pt-2">
+            {erroreFatto && <p role="alert" className="mt-2 rounded-lg bg-crit-soft px-4 py-3 text-[14px] text-crit">{erroreFatto}</p>}
             {pending.length === 0 && <p className="py-6 text-[14px] text-ink-3">Niente da confermare. Qui arrivano i fatti delicati che Aida estrae dalle conversazioni.</p>}
             <ul className="divide-y divide-line">
               {pending.map((f) => (

@@ -116,6 +116,21 @@ export function CallScene({ invitationId, citizenName, mode, onBack, onChange }:
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [call?.transcript.length, busy, reduce]);
 
+  // Se la scena si chiude a telefonata aperta (Indietro, altra persona, altra pagina), la telefonata si chiude anche sul server.
+  const aperta = useRef<string | null>(null);
+  useEffect(() => {
+    aperta.current = call && call.state !== "conclusa" ? call.callId : null;
+  }, [call]);
+  useEffect(
+    () => () => {
+      const id = aperta.current;
+      if (!id) return;
+      void fetch(`/api/v1/calls/${id}/end`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "same-origin", keepalive: true }).catch(() => {});
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
+
   const turn = useCallback(
     async (line: string) => {
       if (!call || !line.trim()) return;

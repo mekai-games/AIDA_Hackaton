@@ -11,7 +11,7 @@ import { Organismo } from "./Organismo";
  * Versione dimostrativa dell'organismo per il sito: riproduce in ciclo la telefonata di Maria.
  * È una SIMULAZIONE e va sempre mostrata con l'etichetta "Dimostrazione simulata".
  */
-export function OrganismoDemo({ className, onFrase }: { className?: string; onFrase?: (frase: string, passo: number, totale: number) => void }) {
+export function OrganismoDemo({ className, onFrase, tono }: { className?: string; onFrase?: (frase: string, passo: number, totale: number) => void; tono?: "notte" | "giorno" }) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { amount: 0.35 });
   const reduce = useReducedMotion();
@@ -68,7 +68,7 @@ export function OrganismoDemo({ className, onFrase }: { className?: string; onFr
 
   return (
     <div ref={ref} className={className}>
-      <Organismo flussi={flussi} attivi={attivi} now={now} statoAida={stato} richieste={richieste} selezionato={sel} onSelect={(n) => setSel((s) => (s === n ? null : n))} />
+      <Organismo flussi={flussi} attivi={attivi} now={now} statoAida={stato} richieste={richieste} selezionato={sel} onSelect={(n) => setSel((s) => (s === n ? null : n))} tono={tono} />
     </div>
   );
 }

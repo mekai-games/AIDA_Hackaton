@@ -1,6 +1,6 @@
 "use client";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { BarChart3, CalendarDays, ChevronsLeft, ChevronsRight, HeartHandshake, LogOut, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
+import { BarChart3, ChevronsLeft, ChevronsRight, LogOut, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,10 +19,8 @@ import { cn } from "@/lib/utils";
 const STAFF = ["institutional_operator", "administrator"];
 const NAV = [
   { group: "lavoro", href: "/control", label: "Oggi", icon: Sunrise, roles: STAFF },
-  { group: "lavoro", href: "/control/persone", label: "Persone", icon: Users, roles: STAFF },
-  { group: "lavoro", href: "/control/agenda", label: "Agenda", icon: CalendarDays, roles: STAFF },
+  { group: "lavoro", href: "/control/persone", label: "Casi", icon: Users, roles: [...STAFF, "association_operator"] },
   { group: "lavoro", href: "/control/campagne", label: "Campagne", icon: Megaphone, roles: STAFF },
-  { group: "lavoro", href: "/control/rete", label: "Rete", icon: HeartHandshake, roles: [...STAFF, "association_operator"] },
   { group: "aida", href: "/control/dal-vivo", label: "Dal vivo", icon: Orbit, roles: [...STAFF, "association_operator"] },
   { group: "aida", href: "/control/analisi", label: "Analisi", icon: BarChart3, roles: STAFF },
 ];

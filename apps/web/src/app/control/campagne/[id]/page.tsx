@@ -9,6 +9,7 @@ import { FiloAttesa, FiloCampagna } from "@/components/aida/Filo";
 import { D, E, passo } from "@/components/aida/motion";
 import { periodo, STATO_CAMPAGNA } from "@/components/control/campagna";
 import { BarrierChart, ChannelBars, TrendChart } from "@/components/control/charts";
+import { MiniAgenda } from "@/components/control/MiniAgenda";
 import { Segmenti } from "@/components/control/Segmenti";
 import { Pagina, useUser } from "@/components/control/Shell";
 import { Button } from "@/components/ui/Button";
@@ -33,13 +34,18 @@ export default function CampaignDetail() {
   useLiveRefresh(reload, undefined, 700);
   const [vista, setVista] = useState<"adesioni" | "canali" | "barriere">("adesioni");
   const [busy, setBusy] = useState(false);
+  const [errore, setErrore] = useState<string | null>(null);
   const c = data?.campaigns.find((x) => x.id === id);
-  const puoGestire = user.role === "institutional_operator" || user.role === "administrator";
+  // Come sul server: attivare, chiudere e importare spetta all'ente (l'amministrazione vede, non gestisce).
+  const puoGestire = user.role === "institutional_operator";
   const setStatus = async (status: string) => {
     setBusy(true);
+    setErrore(null);
     try {
       await api(`/campaigns/${id}`, { method: "PATCH", json: { status } });
       await reload(true);
+    } catch (e) {
+      setErrore((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -52,7 +58,6 @@ export default function CampaignDetail() {
         <>
           {c && puoGestire && c.status !== "active" && <Button disabled={busy} onClick={() => setStatus("active")}>{busy && <Loader2 className="animate-spin" />}{c.status === "closed" ? "Riapri" : "Attiva"}</Button>}
           {c && puoGestire && c.status === "active" && <Button variant="ghost" disabled={busy} onClick={() => setStatus("closed")}>Chiudi campagna</Button>}
-          {c && c.total > 0 && <Link href={`/control/persone?bucket=tutte&campaignId=${id}`} className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-4 text-sm font-medium hover:border-line-strong hover:bg-sunken">Vedi le persone</Link>}
         </>
       }
     >
@@ -60,12 +65,15 @@ export default function CampaignDetail() {
         <Link href="/control/campagne" className="inline-flex items-center gap-1 hover:text-ink"><ArrowLeft className="size-3.5" />Campagne</Link>
         {c && st && <><span aria-hidden>/</span><span className="inline-flex items-center gap-2 text-ink-2"><span className={cn("size-2 rounded-full", st.punto)} />{st.parola}</span><span>{c.programLabel} · {c.district ?? "tutti i distretti"} · {periodo(c)}</span></>}
       </div>
+      {errore && <p role="alert" className="mt-4 max-w-2xl rounded-lg bg-crit-soft px-4 py-3 text-[14px] text-crit">{errore}</p>}
 
       {!data || !c ? <FiloAttesa righe={5} className="mt-12 max-w-3xl" /> : c.total === 0 ? (
         <div className="mt-12 max-w-2xl">
           <h2 className="font-display text-[32px] font-semibold leading-[1.16] tracking-[-0.03em]">Questa campagna non ha ancora persone da invitare.</h2>
-          <p className="mt-3 text-[16px] leading-relaxed text-ink-2">Carica l&apos;elenco: Aida prepara un invito per ciascuna. Nessuno viene contattato finché la campagna resta in bozza.</p>
-          <Importa id={id} onDone={() => reload(true)} grande />
+          <p className="mt-3 text-[16px] leading-relaxed text-ink-2">
+            {puoGestire ? "Carica l'elenco: Aida prepara un invito per ciascuna. Nessuno viene contattato finché la campagna resta in bozza." : "L'elenco delle persone lo carica l'ente che gestisce la campagna."}
+          </p>
+          {puoGestire && <Importa id={id} onDone={() => reload(true)} grande />}
         </div>
       ) : (
         <>
@@ -80,6 +88,8 @@ export default function CampaignDetail() {
               <FiloCampagna total={data.kpis.sent} tappe={[{ key: "presentate", label: "presentate", value: data.kpis.presented }, { key: "confermate", label: "confermate", value: data.kpis.confirmed }, { key: "raggiunte", label: "raggiunte", value: data.kpis.reached }]} />
             </motion.div>
           </section>
+
+          <MiniAgenda campaignId={id} puoGestire={puoGestire} />
 
           <section className="mt-16" aria-label="Andamento">
             <div className="mb-5 flex items-center justify-between gap-4">

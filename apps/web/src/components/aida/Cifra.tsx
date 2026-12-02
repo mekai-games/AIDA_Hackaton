@@ -20,9 +20,26 @@ export function Cifra({ value, className, duration = 0.9 }: { value: number; cla
       prev.current = value;
       return;
     }
-    const controls = animate(prev.current, value, { duration, ease: E.arrivo, onUpdate: (v) => (node.textContent = fmt(v)) });
+    // Le cifre dei titoli (Fraunces) sono proporzionali: durante il conteggio riserva la larghezza
+    // del numero più largo fra partenza e arrivo, così la frase accanto non si sposta.
+    const largo = (n: number) => {
+      node.textContent = fmt(n);
+      return node.getBoundingClientRect().width;
+    };
+    node.style.minWidth = "";
+    node.style.minWidth = `${Math.ceil(Math.max(largo(prev.current), largo(value)))}px`;
+    node.textContent = fmt(prev.current);
+    const controls = animate(prev.current, value, {
+      duration,
+      ease: E.arrivo,
+      onUpdate: (v) => (node.textContent = fmt(v)),
+      onComplete: () => (node.style.minWidth = ""),
+    });
     prev.current = value;
-    return () => controls.stop();
+    return () => {
+      controls.stop();
+      node.style.minWidth = "";
+    };
   }, [value, reduce, duration]);
-  return <span ref={ref} className={cn("cifra", className)} aria-label={fmt(value)} suppressHydrationWarning />;
+  return <span ref={ref} className={cn("cifra inline-block", className)} aria-label={fmt(value)} suppressHydrationWarning />;
 }

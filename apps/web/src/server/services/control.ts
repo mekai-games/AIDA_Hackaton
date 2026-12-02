@@ -351,19 +351,22 @@ export async function decideFact(user: SessionUser, factId: string, decision: "a
   });
 }
 
-export async function listAppointmentsControl(user: SessionUser, f: { status?: string | null; from?: string | null; to?: string | null; site?: string | null }) {
+export async function listAppointmentsControl(user: SessionUser, f: { status?: string | null; from?: string | null; to?: string | null; site?: string | null; campaignId?: string | null }) {
   return withUser(u(user), async (q) => {
     const from = f.from ?? startOfRomeDay(addDays(new Date(), -7)).toISOString();
     const to = f.to ?? addDays(new Date(), 28).toISOString();
     const rows = await q.all<Record<string, unknown>>(
       `select a.id, a.title, a.status, a.starts_at, a.confirmed_via, a.rescheduled_from, a.updated_at, s.id as site_id, s.name as site, c.id as citizen_id, c.first_name, c.last_name, c.district, c.demo_key
-       from appointments a join sites s on s.id = a.site_id join citizens c on c.id = a.citizen_id
-       where a.starts_at between $1 and $2 and ($3::text is null or a.status = $3) and ($4::uuid is null or s.id = $4)
+       from appointments a join sites s on s.id = a.site_id join citizens c on c.id = a.citizen_id left join invitations i on i.id = a.invitation_id
+       where a.starts_at between $1 and $2 and ($3::text is null or a.status = $3) and ($4::uuid is null or s.id = $4) and ($5::uuid is null or i.campaign_id = $5)
        order by a.starts_at`,
-      [from, to, f.status ?? null, f.site ?? null],
+      [from, to, f.status ?? null, f.site ?? null, f.campaignId ?? null],
     );
     const sites = await q.all<{ id: string; name: string }>("select id, name from sites order by name");
-    const counts = await q.all<{ status: string; n: number }>("select status, count(*)::int n from appointments where starts_at between $1 and $2 group by status", [from, to]);
+    const counts = await q.all<{ status: string; n: number }>(
+      "select a.status, count(*)::int n from appointments a left join invitations i on i.id = a.invitation_id where a.starts_at between $1 and $2 and ($3::uuid is null or i.campaign_id = $3) group by a.status",
+      [from, to, f.campaignId ?? null],
+    );
     return {
       from, to, sites,
       statusCounts: Object.fromEntries(counts.map((c) => [c.status, c.n])),

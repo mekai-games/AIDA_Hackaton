@@ -2,6 +2,7 @@ import { authFromRequest } from "@/server/auth";
 import { bus, type AgentPulse, type BusEvent } from "@/server/bus";
 import { errorResponse } from "@/server/http";
 import { unauthorized } from "@/server/errors";
+import { avviaAutopilota } from "@/server/services/autopilota";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const user = await authFromRequest(req).catch(() => null);
   if (!user || !["institutional_operator", "administrator", "association_operator"].includes(user.role)) return errorResponse(unauthorized());
+  // Con il gestionale aperto Aida lavora da sola: il battito parte una volta e resta acceso per il processo.
+  avviaAutopilota();
   const enc = new TextEncoder();
   let cleanup = () => {};
   const stream = new ReadableStream({
