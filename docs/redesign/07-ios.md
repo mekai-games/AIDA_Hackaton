@@ -15,7 +15,7 @@ Aida è al centro e non è un'icona di sistema: è il **logo**, più grande dell
 Tre domande, tre blocchi, niente altro.
 
 ```
- martedì 1 dicembre                                  🔔
+
  Buonasera, Giulia.
 
  Conferma il tuo appuntamento.          ← cosa devo fare oggi
