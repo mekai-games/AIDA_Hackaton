@@ -49,7 +49,7 @@ struct TodayView: View {
         ZStack {
             AidaBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 22) {
                     intestazione
                     if let d = model.data {
                         DelegateBanner()
@@ -57,7 +57,7 @@ struct TodayView: View {
                         if let a = d.nextAppointment { biglietto(a).passo(1) }
                         seHaiBisogno(d).passo(2)
                         if let e = model.error { RigaErrore(messaggio: e) }
-                        NotaContesto("Prototipo con dati sintetici. Aida non sostituisce il tuo medico.")
+                        NotaContesto("Dati di prova. Aida non sostituisce il medico.")
                     } else if let e = model.error {
                         RigaErrore(messaggio: e) { Task { await reload() } }
                     } else {
@@ -205,7 +205,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 4) {
             TitoloGruppo("Se hai bisogno")
                 .padding(.bottom, 4)
-            RigaPersona(titolo: "Parla con Aida", sottotitolo: "Assistente automatica, anche a voce") {
+            RigaPersona(titolo: "Parla con Aida") {
                 Image("AidaIcon").resizable().interpolation(.high).scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
             } onTap: {
                 router.tab = .aida
@@ -237,7 +237,14 @@ struct TodayView: View {
                 } onTap: {
                     Directions.call(c.phone)
                 }
+                Linea()
             }
+            NavigationLink { NearbyView() } label: {
+                RigaEtichetta(titolo: "Vicino a te", sottotitolo: "ASL e associazioni") {
+                    SimboloTondo(simbolo: "map", size: 48)
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 }

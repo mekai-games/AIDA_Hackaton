@@ -21,8 +21,16 @@ final class AppSettings {
     var readAloud: Bool { didSet { d.set(readAloud, forKey: "readAloud") } }
     var lastSubjectId: String? { didSet { d.set(lastSubjectId, forKey: "lastSubjectId") } }
 
+    /// Indirizzo predefinito del server. Sul simulatore è il Mac stesso; su un iPhone reale
+    /// arriva dalla build (impostazione AIDA_API_BASE_URL), perché lì localhost è il telefono.
+    private static var defaultAPIBaseURL: String {
+        let fromBuild = (Bundle.main.object(forInfoDictionaryKey: "AidaAPIBaseURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return fromBuild.hasPrefix("http") ? fromBuild : "http://localhost:3000"
+    }
+
     private init() {
-        apiBaseURL = d.string(forKey: "apiBaseURL") ?? "http://localhost:3000"
+        apiBaseURL = d.string(forKey: "apiBaseURL") ?? Self.defaultAPIBaseURL
         onboardingCompleted = d.bool(forKey: "onboardingCompleted")
         setupCompleted = d.bool(forKey: "setupCompleted")
         faceIDEnabled = d.bool(forKey: "faceIDEnabled")
@@ -99,6 +107,24 @@ final class SessionStore {
         do {
             struct B: Encodable { let account: String }
             let t: Tokens = try await api.post("/auth/demo", body: B(account: account))
+            api.store(t)
+            selectedSubjectId = nil
+            AppSettings.shared.lastSubjectId = nil
+            try await reloadMe()
+            withAnimation(AidaMotion.spring) { phase = .signedIn }
+            Haptics.success()
+        } catch {
+            lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Haptics.error()
+        }
+    }
+
+    /// Account dimostrativo nuovo e vuoto, con il nome scritto sul momento.
+    func loginNuovo(nome: String, cognome: String) async {
+        lastError = nil
+        do {
+            struct B: Encodable { let firstName: String; let lastName: String }
+            let t: Tokens = try await api.post("/auth/demo/nuovo", body: B(firstName: nome, lastName: cognome))
             api.store(t)
             selectedSubjectId = nil
             AppSettings.shared.lastSubjectId = nil

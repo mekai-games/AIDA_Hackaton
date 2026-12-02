@@ -206,6 +206,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.medical";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Aida aggiunge al tuo calendario solo gli appuntamenti che scegli tu.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protegge l'accesso ad Aida su questo iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "La posizione serve solo a mostrarti ASL e associazioni vicine. Non viene inviata ad Aida.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Il microfono serve per parlare con Aida a voce, solo quando tieni premuto il pulsante.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Il riconoscimento vocale trasforma la tua voce in testo per l'assistente Aida.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -243,6 +244,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.medical";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Aida aggiunge al tuo calendario solo gli appuntamenti che scegli tu.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protegge l'accesso ad Aida su questo iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "La posizione serve solo a mostrarti ASL e associazioni vicine. Non viene inviata ad Aida.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Il microfono serve per parlare con Aida a voce, solo quando tieni premuto il pulsante.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Il riconoscimento vocale trasforma la tua voce in testo per l'assistente Aida.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

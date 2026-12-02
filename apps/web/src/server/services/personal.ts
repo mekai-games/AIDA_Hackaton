@@ -34,7 +34,7 @@ export async function resolveSubject(user: SessionUser, requested?: string | nul
     if (target === user.citizenId) {
       const c = await q.one<{ first_name: string; last_name: string }>("select first_name, last_name from citizens where id = $1", [target]);
       if (!c) throw notFound("Profilo cittadino");
-      return { citizenId: target, isSelf: true, scopes: ["*"], name: `${c.first_name} ${c.last_name}` };
+      return { citizenId: target, isSelf: true, scopes: ["*"], name: `${c.first_name} ${c.last_name}`.trim() };
     }
     const d = await q.one<{ scopes: string[]; first_name: string; last_name: string }>(
       `select d.scopes, c.first_name, c.last_name from authorized_delegates d join citizens c on c.id = d.citizen_id
@@ -43,7 +43,7 @@ export async function resolveSubject(user: SessionUser, requested?: string | nul
     );
     if (!d) throw notFound("Persona");
     if (needScope && !d.scopes.includes(needScope)) throw forbidden("Questa operazione non è inclusa nella delega ricevuta.");
-    return { citizenId: target, isSelf: false, scopes: d.scopes, name: `${d.first_name} ${d.last_name}` };
+    return { citizenId: target, isSelf: false, scopes: d.scopes, name: `${d.first_name} ${d.last_name}`.trim() };
   });
 }
 
@@ -364,7 +364,7 @@ export async function subjectsFor(user: SessionUser) {
       [user.id],
     );
     return [
-      ...(self && user.citizenId ? [{ citizenId: user.citizenId, name: `${self.first_name} ${self.last_name}`, relation: "Tu", isSelf: true, scopes: ["*"] }] : []),
+      ...(self && user.citizenId ? [{ citizenId: user.citizenId, name: `${self.first_name} ${self.last_name}`.trim(), relation: "Tu", isSelf: true, scopes: ["*"] }] : []),
       ...others.map((o) => ({ citizenId: o.citizen_id, name: `${o.first_name} ${o.last_name}`, relation: o.relation ? `Assisti come ${o.relation}` : "Persona che assisti", isSelf: false, scopes: o.scopes })),
     ];
   });

@@ -158,30 +158,59 @@ struct OnboardingView: View {
     }
 }
 
-// MARK: - Accesso dimostrativo: due scelte grandi
+// MARK: - Accesso dimostrativo: un account nuovo, col nome scritto sul momento
 
 struct DemoLoginView: View {
     @Environment(SessionStore.self) private var session
-    @State private var busy: String?
+    @State private var nome = ""
+    @State private var cognome = ""
+    @State private var busy = false
     @State private var showPrivacy = false
+    @FocusState private var campo: Campo?
+
+    private enum Campo { case nome, cognome }
+
+    private var nomePulito: String { nome.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 BrandLockup(height: 36).padding(.top, 28)
-                Text("Chi vuoi provare?")
+                Text("Come ti chiami?")
                     .font(AidaFont.titolo)
                     .foregroundStyle(AidaColor.text)
                     .accessibilityAddTraits(.isHeader)
 
-                VStack(spacing: 14) {
-                    scelta(key: "giulia", nome: "Giulia", dettaglio: "Segue il suo screening").passo(0)
-                    scelta(key: "luca", nome: "Luca", dettaglio: "Aiuta sua madre Maria").passo(1)
+                VStack(spacing: 0) {
+                    TextField("Nome", text: $nome)
+                        .focused($campo, equals: .nome)
+                        .submitLabel(.next)
+                        .onSubmit { campo = .cognome }
+                        .frame(minHeight: 56)
+                    Linea()
+                    TextField("Cognome (facoltativo)", text: $cognome)
+                        .focused($campo, equals: .cognome)
+                        .submitLabel(.go)
+                        .onSubmit(entra)
+                        .frame(minHeight: 56)
                 }
+                .font(AidaFont.frase)
+                .foregroundStyle(AidaColor.text)
+                .textContentType(.givenName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .passo(0)
 
                 if let e = session.lastError { RigaErrore(messaggio: e) }
 
-                NotaContesto("Accesso dimostrativo con dati sintetici. Non è una verifica dell'identità.")
+                Button(action: entra) {
+                    if busy { ProgressView().tint(AidaColor.accentContrast) } else { Text("Entra") }
+                }
+                .buttonStyle(AidaPrimaryButtonStyle())
+                .disabled(nomePulito.isEmpty || busy)
+                .passo(1)
+
+                NotaContesto("Account di prova, vuoto. Non è una verifica dell'identità.")
 
                 Button("Privacy") { showPrivacy = true }
                     .buttonStyle(AidaTextButtonStyle())
@@ -190,40 +219,19 @@ struct DemoLoginView: View {
             .padding(.bottom, 32)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showPrivacy) { PrivacyNoticeView() }
     }
 
-    private func scelta(key: String, nome: String, dettaglio: String) -> some View {
-        Button {
-            Haptics.tap()
-            busy = key
-            Task {
-                await session.loginDemo(key)
-                busy = nil
-            }
-        } label: {
-            HStack(spacing: 16) {
-                Avatar(name: nome, size: 60)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(nome).font(AidaFont.frase).foregroundStyle(AidaColor.text)
-                    Text(dettaglio).font(.body).foregroundStyle(AidaColor.textSecondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                if busy == key {
-                    ProgressView()
-                } else {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.textTertiary).accessibilityHidden(true)
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-            .foglio(raggio: AidaRadius.xl)
+    private func entra() {
+        guard !nomePulito.isEmpty, !busy else { return }
+        Haptics.tap()
+        campo = nil
+        busy = true
+        Task {
+            await session.loginNuovo(nome: nomePulito, cognome: cognome.trimmingCharacters(in: .whitespacesAndNewlines))
+            busy = false
         }
-        .buttonStyle(PressioneStyle())
-        .disabled(busy != nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Entra come \(nome). \(dettaglio).")
-        .accessibilityHint("Account dimostrativo")
     }
 }
 

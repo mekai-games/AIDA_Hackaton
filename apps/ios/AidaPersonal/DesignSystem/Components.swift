@@ -153,6 +153,37 @@ struct AzioneGrande: View {
     }
 }
 
+/// Azione compatta: simbolo in un cerchio e una parola sotto. Quattro in fila al posto della griglia di card.
+struct AzioneCompatta: View {
+    let titolo: String
+    let simbolo: String
+    var etichettaVoce: String? = nil
+    var persona = false
+    let azione: () -> Void
+    @ScaledMetric(relativeTo: .body) private var lato: CGFloat = 54
+
+    var body: some View {
+        Button { Haptics.tap(); azione() } label: {
+            VStack(spacing: 6) {
+                Image(systemName: simbolo)
+                    .font(.system(size: lato * 0.38, weight: .medium))
+                    .foregroundStyle(persona ? AidaColor.humanText : AidaColor.accent)
+                    .frame(width: lato, height: lato)
+                    .background(persona ? AidaColor.humanSoft : AidaColor.calm, in: Circle())
+                Text(titolo)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AidaColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressioneStyle())
+        .accessibilityLabel(etichettaVoce ?? titolo)
+    }
+}
+
 struct PressioneStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

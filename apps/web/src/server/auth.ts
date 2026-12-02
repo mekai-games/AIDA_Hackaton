@@ -161,6 +161,37 @@ export async function loginDemo(key: string, userAgent?: string): Promise<Tokens
   return issue(toSession(row), userAgent);
 }
 
+/** ASL Demo (vedi FIXED.asl in seed.ts: non importato per evitare il ciclo seed → auth). */
+const DEMO_ASL_ID = "a1da0000-0000-4000-8000-000000000001";
+
+/**
+ * Account dimostrativo nuovo e vuoto: crea un cittadino sintetico con il nome scelto sul momento,
+ * senza inviti né appuntamenti, e apre la sessione. Solo in modalità dimostrativa.
+ * La password è casuale e non viene mai restituita: si entra solo da qui, una volta.
+ */
+export async function createDemoCitizen(firstName: string, lastName: string, userAgent?: string): Promise<Tokens> {
+  if (!env().demoMode) throw unauthorized();
+  const row = await withSystem(async (q) => {
+    const c = await q.one<{ id: string }>(
+      `insert into citizens (organization_id, first_name, last_name, sex, birth_year, district, language, address_status)
+       values ($1, $2, $3, 'F', $4, 'Centro', 'it', 'valido') returning id`,
+      [DEMO_ASL_ID, firstName, lastName, new Date().getFullYear() - 40],
+    );
+    if (!c) throw unauthorized();
+    await q.all(`insert into contact_profiles (citizen_id, contact_preference, language, updated_source) values ($1, 'indifferente', 'it', 'iniziale')`, [c.id]);
+    const nome = lastName ? `${firstName} ${lastName}` : firstName;
+    const u = await q.one<{ id: string }>(
+      `insert into app_users (email, password_hash, role, display_name, citizen_id) values ($1, $2, 'citizen', $3, $4) returning id`,
+      [`nuovo-${c.id.slice(0, 8)}@demo.aida.local`, hashPassword(randomBytes(24).toString("base64url")), nome, c.id],
+    );
+    if (!u) throw unauthorized();
+    await q.all(`insert into notifications (user_id, citizen_id, kind, title, body) values ($1, $2, 'percorso', 'Benvenuto in Aida', 'Qui troverai i tuoi percorsi quando l''ente ti invita.')`, [u.id, c.id]);
+    return q.one<UserRow>(`${USER_SQL} where u.id = $1`, [u.id]);
+  });
+  if (!row) throw unauthorized();
+  return issue(toSession(row), userAgent);
+}
+
 export async function refreshSession(refreshToken: string, userAgent?: string): Promise<Tokens> {
   const h = sha(refreshToken);
   const row = await withSystem(async (q) => {

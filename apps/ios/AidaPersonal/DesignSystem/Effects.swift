@@ -84,6 +84,32 @@ struct FlowLayout: Layout {
     }
 }
 
+// MARK: - Cifra che sale al nuovo valore (comportamento 7, "Contatore")
+
+struct CifraCheSale: View {
+    let valore: Int
+    var font: Font = .system(.title, design: .rounded, weight: .bold)
+    @State private var mostrato = 0
+    @Environment(\.aidaReduceMotion) private var reduce
+
+    var body: some View {
+        Text("\(mostrato)")
+            .font(font)
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(mostrato)))
+            .task(id: valore) {
+                if reduce || valore <= mostrato { mostrato = valore; return }
+                let passi = min(valore - mostrato, 12)
+                let inizio = mostrato
+                for i in 1...passi {
+                    try? await Task.sleep(for: .milliseconds(Int(AidaMotion.ampia * 1000) / passi))
+                    withAnimation(.easeOut(duration: AidaMotion.breve)) { mostrato = inizio + (valore - inizio) * i / passi }
+                }
+            }
+            .accessibilityLabel("\(valore)")
+    }
+}
+
 // MARK: - Segno di spunta
 
 struct CheckShape: Shape {

@@ -66,12 +66,13 @@ struct AppointmentDetailView: View {
     @State private var cambioData = false
     @State private var accompagnatore = false
     @ScaledMetric(relativeTo: .largeTitle) private var cifra: CGFloat = 50
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
         ZStack {
             AidaBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 22) {
                     if let a = model.appointment ?? initial {
                         DelegateBanner()
                         testa(a)
@@ -186,17 +187,26 @@ struct AppointmentDetailView: View {
 
     // MARK: Quattro azioni grandi
 
-    private func azioni(_ a: Appointment) -> some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            GridRow {
-                AzioneGrande(titolo: "Indicazioni", simbolo: "arrow.triangle.turn.up.right.diamond") {
-                    Directions.open(name: a.site.name, address: a.site.address, lat: a.site.lat, lng: a.site.lng)
+    /// Quattro azioni in fila; con i testi più grandi d'accessibilità tornano su due righe.
+    @ViewBuilder private func azioni(_ a: Appointment) -> some View {
+        let indicazioni = { Directions.open(name: a.site.name, address: a.site.address, lat: a.site.lat, lng: a.site.lng) }
+        if dynamicType.isAccessibilitySize {
+            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow {
+                    AzioneGrande(titolo: "Indicazioni", simbolo: "arrow.triangle.turn.up.right.diamond", azione: indicazioni)
+                    AzioneGrande(titolo: "Calendario", simbolo: "calendar.badge.plus") { Task { await model.addToCalendar() } }
                 }
-                AzioneGrande(titolo: "Calendario", simbolo: "calendar.badge.plus") { Task { await model.addToCalendar() } }
+                GridRow {
+                    AzioneGrande(titolo: "Chiama", simbolo: "phone") { Directions.call(a.site.phone) }
+                    AzioneGrande(titolo: "Accompagnami", simbolo: "figure.2", persona: true) { accompagnatore = true }
+                }
             }
-            GridRow {
-                AzioneGrande(titolo: "Chiama la struttura", simbolo: "phone") { Directions.call(a.site.phone) }
-                AzioneGrande(titolo: "Chiedi un accompagnatore", simbolo: "figure.2", persona: true) { accompagnatore = true }
+        } else {
+            HStack(alignment: .top, spacing: 8) {
+                AzioneCompatta(titolo: "Indicazioni", simbolo: "arrow.triangle.turn.up.right.diamond", azione: indicazioni)
+                AzioneCompatta(titolo: "Calendario", simbolo: "calendar.badge.plus", etichettaVoce: "Aggiungi al calendario") { Task { await model.addToCalendar() } }
+                AzioneCompatta(titolo: "Chiama", simbolo: "phone", etichettaVoce: "Chiama la struttura") { Directions.call(a.site.phone) }
+                AzioneCompatta(titolo: "Accompagnami", simbolo: "figure.2", etichettaVoce: "Chiedi un accompagnatore", persona: true) { accompagnatore = true }
             }
         }
     }
@@ -266,10 +276,7 @@ struct AppointmentDetailView: View {
             if a.canReschedule {
                 Button("Cambia data") { cambioData = true }.buttonStyle(AidaSecondaryButtonStyle())
             }
-            Button("Chiedi ad Aida") { router.ask("Cosa devo portare all'appuntamento?") }
-                .buttonStyle(AidaTextButtonStyle())
-                .frame(maxWidth: .infinity)
-            NotaContesto("Gestito da \(a.organization). Sedi e mappa sono dimostrative.")
+            NotaContesto("\(a.organization) · sede dimostrativa.")
         }
     }
 }
