@@ -17,11 +17,12 @@ export type SmsKind = "invito" | "conferma" | "delegato" | "promemoria";
 
 export async function sendInvitationSms(q: Q, invitationId: string, actor: SessionUser | null, opts: { override?: string; from?: AgentKey; correlationId?: string | null } = {}) {
   return track(q, "outreach", "invia_sms", { invitationId }, async () => {
-    const r = await q.one<{ citizen_id: string; first_name: string; last_name: string; mobile: string | null; link_code: string; starts_at: string; site_name: string; campaign_id: string; organization_id: string; status: string; demo_key: string | null }>(
+    // left join: chi è appena stato invitato (o importato da CSV) non ha ancora un appuntamento, e l'SMS gli chiede di sceglierlo.
+    const r = await q.one<{ citizen_id: string; first_name: string; last_name: string; mobile: string | null; link_code: string; starts_at: string | null; site_name: string | null; campaign_id: string; organization_id: string; status: string; demo_key: string | null }>(
       `select i.citizen_id, c.first_name, c.last_name, c.mobile, i.link_code, a.starts_at, s.name as site_name, i.campaign_id, c.organization_id, i.status, c.demo_key
        from invitations i join citizens c on c.id = i.citizen_id
-       join appointments a on a.invitation_id = i.id join sites s on s.id = a.site_id
-       where i.id = $1 order by a.created_at desc limit 1`,
+       left join appointments a on a.invitation_id = i.id left join sites s on s.id = a.site_id
+       where i.id = $1 order by a.created_at desc nulls last limit 1`,
       [invitationId],
     );
     if (!r) throw notFound("Invito");
@@ -30,7 +31,9 @@ export async function sendInvitationSms(q: Q, invitationId: string, actor: Sessi
     }
     await assertCanContact(q, { citizenId: r.citizen_id, invitationId, channel: "sms", override: opts.override && actor ? { reason: opts.override, actor } : null });
     const link = confirmLink(r.link_code);
-    const text = `ASL Demo: ${r.first_name}, il suo screening gratuito è il ${dayShort(r.starts_at)} ore ${timeShort(r.starts_at)}, ${r.site_name}. Confermi o cambi data qui: ${link}`;
+    const text = r.starts_at
+      ? `ASL Demo: ${r.first_name}, il suo screening gratuito è il ${dayShort(r.starts_at)} ore ${timeShort(r.starts_at)}, ${r.site_name}. Confermi o cambi data qui: ${link}`
+      : `ASL Demo: ${r.first_name}, è invitata allo screening gratuito. Scelga data e luogo qui: ${link}`;
     return deliver(q, {
       citizenId: r.citizen_id,
       invitationId,

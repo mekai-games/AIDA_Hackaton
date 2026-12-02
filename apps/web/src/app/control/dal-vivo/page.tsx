@@ -4,13 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { D, E, S } from "@/components/aida/motion";
-import { type Flusso, NODI, type Nodo } from "@/components/aida/organismo/geometria";
+import { type Flusso, NODI, type Nodo, persona } from "@/components/aida/organismo/geometria";
 import { Glifo } from "@/components/aida/organismo/Glifi";
-import { Organismo } from "@/components/aida/organismo/Organismo";
+import { Organismo, type Pacchetto } from "@/components/aida/organismo/Organismo";
+import { useUser } from "@/components/control/Shell";
 import { api, useApi } from "@/lib/api";
 import { useNow } from "@/lib/clock";
 import { fmtAgo, fmtDuration, fmtTime } from "@/lib/format";
-import { type LiveEvent, useLive } from "@/lib/live";
+import { type LiveEvent, useLive, useLiveRefresh } from "@/lib/live";
 import { flussoDaEvento, frasePulita } from "@/lib/organismo";
 import { usePresence } from "@/lib/presence";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,8 @@ export default function DalVivo() {
   const [passi, setPassi] = useState<Flusso[]>([]);
   const [indice, setIndice] = useState(0);
   const [play, setPlay] = useState(false);
+  const [pacchetti, setPacchetti] = useState<Pacchetto[]>([]);
+  const [ops, setOps] = useState<number[]>([]);
   const seq = useRef(0);
   const striscia = useRef<HTMLOListElement>(null);
   const modoRef = useRef(modo);
@@ -48,14 +51,29 @@ export default function DalVivo() {
     modoRef.current = modo;
   }, [modo]);
 
+  /** Un pacchetto per ogni passaggio: parte dal nodo che chiede e arriva a quello che esegue. */
+  const spedisci = useCallback((lista: Omit<Pacchetto, "id">[]) => {
+    if (lista.length === 0) return;
+    const nuovi = lista.map((k) => ({ ...k, id: `k${++seq.current}` }));
+    const ids = new Set(nuovi.map((k) => k.id));
+    setPacchetti((l) => [...l.slice(-70), ...nuovi]);
+    if (modoRef.current === "vivo") setOps((l) => [...l.filter((t) => Date.now() - t < 60000), ...nuovi.map(() => Date.now())]);
+    const fine = Math.max(...lista.map((k) => k.ritardo ?? 0)) + 2;
+    setTimeout(() => setPacchetti((l) => l.filter((k) => !ids.has(k.id))), fine * 1000);
+  }, []);
+
   /** Fa partire un flusso nell'organismo: i moduli si accendono nell'ordine in cui l'impulso li raggiunge. */
   const accendi = useCallback((f: Flusso) => {
     const id = `${f.id}-${++seq.current}`;
     setFlussi((l) => [...l.slice(-18), { ...f, id }]);
+    spedisci(f.percorso.slice(0, -1).map((a, i) => {
+      const b = f.percorso[i + 1];
+      return { da: a, a: b, tono: f.bloccato ? "errore" : f.tono === "persona" || persona(a) || persona(b) ? "persona" : "aida", ritardo: (i * PASSO_MS) / 1000, durata: PASSO_MS / 1000 };
+    }));
     f.percorso.forEach((n, i) => setTimeout(() => setAttivi((a) => ({ ...a, [n]: Date.now() })), i * PASSO_MS));
     if (f.percorso.some((n) => ["telefono", "sms", "app", "operatore", "associazione", "gestionale"].includes(n))) setTimeout(() => setAttivi((a) => ({ ...a, guardian: Date.now() })), PASSO_MS * 0.6);
     setTimeout(() => setFlussi((l) => l.filter((x) => x.id !== id)), 21000);
-  }, []);
+  }, [spedisci]);
 
   // storico reale di questa sessione di lavoro (senza animazione)
   useEffect(() => {
@@ -78,6 +96,10 @@ export default function DalVivo() {
       if (modoRef.current !== "vivo") return;
       const n = DA_AGENTE[p.agent];
       if (!n) return;
+      // ogni compito di un modulo è un pacchetto: da chi lo chiede a chi lo esegue (e indietro, se fallisce)
+      const da = DA_AGENTE[p.from ?? "orchestrator"] ?? "aida";
+      if (p.status === "working" && da !== n) spedisci([{ da, a: n, tono: "aida" }]);
+      if (p.status === "error") spedisci([{ da: n, a: da === n ? "aida" : da, tono: "errore" }]);
       if (p.status === "error") {
         setErrori((l) => [...l, n]);
         setTimeout(() => setErrori((l) => l.filter((x) => x !== n)), 8000);
@@ -87,7 +109,7 @@ export default function DalVivo() {
       offE();
       offP();
     };
-  }, [onEvent, onPulse, accendi]);
+  }, [onEvent, onPulse, accendi, spedisci]);
 
   useEffect(() => {
     const el = striscia.current;
@@ -148,7 +170,9 @@ export default function DalVivo() {
           </AnimatePresence>
           <p className="mt-1 text-[13.5px] text-[#E6EFEB]/55 tabular">{sotto}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          {modo === "vivo" && <Traffico n={ops.filter((t) => now - t < 60000).length} />}
+          <AlLavoro />
           <div className="inline-flex rounded-control bg-white/[0.06] p-1 text-[13.5px]" role="tablist">
             <button role="tab" aria-selected={modo === "vivo"} onClick={() => { setModo("vivo"); setFlussi([]); setPlay(false); }} className={cn("flex h-8 items-center gap-2 rounded-[7px] px-3", modo === "vivo" ? "bg-white/[0.12] font-medium" : "text-[#E6EFEB]/60 hover:text-white")}>
               <span className={cn("size-1.5 rounded-full", connected ? "bg-[#B8D8C5]" : "bg-white/30")} />Dal vivo
@@ -170,6 +194,7 @@ export default function DalVivo() {
           evidenza={evidenza}
           richieste={presenza?.needsYou ?? 0}
           errori={errori}
+          pacchetti={pacchetti}
         />
       </div>
 
@@ -196,7 +221,7 @@ export default function DalVivo() {
           )}
         </AnimatePresence>
         <ol ref={striscia} className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-          {lista.length === 0 && <li className="py-2 text-[13.5px] text-[#E6EFEB]/45">{modo === "vivo" ? "Nessuna operazione ancora. Avvia una chiamata da Persone, oppure rivedi una sessione registrata." : "Caricamento…"}</li>}
+          {lista.length === 0 && <li className="py-2 text-[13.5px] text-[#E6EFEB]/45">{modo === "vivo" ? "Nessuna operazione ancora: Aida sta scegliendo chi contattare. Puoi anche rivedere una sessione registrata." : "Caricamento…"}</li>}
           {lista.map((f, i) => {
             const attuale = i === corrente;
             const futuro = modo === "rivedi" && i > corrente;
@@ -224,6 +249,49 @@ export default function DalVivo() {
 
       <AnimatePresence>{sel && <Pannello key={sel} nodo={sel} caldo={now - (attivi[sel] ?? 0) < 2600} onClose={() => setSel(null)} />}</AnimatePresence>
     </div>
+  );
+}
+
+/** Quante operazioni sono passate nella rete nell'ultimo minuto. */
+function Traffico({ n }: { n: number }) {
+  return (
+    <span className="flex items-baseline gap-1.5 text-[13px] text-[#E6EFEB]/55" aria-live="off">
+      <span className="cifra text-[15px] font-semibold text-[#E6EFEB]">{n}</span>
+      {n === 1 ? "operazione" : "operazioni"} nell&apos;ultimo minuto
+    </span>
+  );
+}
+
+/** Aida al lavoro: i contatti automatici. L'ente può metterli in pausa e riprenderli. */
+function AlLavoro() {
+  const user = useUser();
+  const { data, reload } = useApi<{ attivo: boolean }>("/control/autopilota");
+  useLiveRefresh(reload, (e) => e.type === "autopilot.status");
+  const [busy, setBusy] = useState(false);
+  const puo = user.role === "institutional_operator" || user.role === "administrator";
+  if (!data) return null;
+  const cambia = async () => {
+    setBusy(true);
+    try {
+      await api("/control/autopilota", { json: { attivo: !data.attivo } });
+      await reload(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const punto = (
+    <span className="relative grid size-2.5 place-items-center" aria-hidden>
+      {data.attivo && <span className="absolute inset-0 rounded-full bg-[#B8D8C5] motion-safe:animate-ping" />}
+      <span className={cn("relative size-2 rounded-full", data.attivo ? "bg-[#B8D8C5]" : "bg-white/35")} />
+    </span>
+  );
+  if (!puo) return <span className="flex h-10 items-center gap-2 px-2 text-[13.5px] text-[#E6EFEB]/70">{punto}{data.attivo ? "Aida al lavoro" : "Aida in pausa"}</span>;
+  return (
+    <button onClick={cambia} disabled={busy} aria-pressed={data.attivo} title={data.attivo ? "Metti in pausa i contatti automatici" : "Riprendi i contatti automatici"} className="flex h-10 items-center gap-2 rounded-control bg-white/[0.06] px-3 text-[13.5px] transition-colors hover:bg-white/[0.12] disabled:opacity-60">
+      {punto}
+      <span className="font-medium">{data.attivo ? "Aida al lavoro" : "Aida in pausa"}</span>
+      <span className="text-[#E6EFEB]/50">{data.attivo ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</span>
+    </button>
   );
 }
 
@@ -257,7 +325,7 @@ const MONDO: Partial<Record<Nodo, { testo: string; link?: { href: string; label:
   telefono: { testo: "Le telefonate di Aida, anche verso i telefoni fissi. Nel prototipo il canale è simulato: nessun numero viene composto." },
   sms: { testo: "SMS con un link personale per confermare o cambiare data senza accesso. Nel prototipo gli SMS sono simulati." },
   app: { testo: "Aida Personal, l'app del cittadino e dei suoi delegati. Ogni modifica chiede una conferma esplicita." },
-  associazione: { testo: "Le associazioni collegate ricevono le richieste di aiuto, e solo ciò che la persona ha scelto di condividere.", link: { href: "/control/rete", label: "Apri Rete" } },
+  associazione: { testo: "Le associazioni collegate ricevono le richieste di aiuto, e solo ciò che la persona ha scelto di condividere.", link: { href: "/control/persone", label: "Apri Casi" } },
   gestionale: { testo: "Il gestionale dell'ente riceve un avviso a ogni conferma, spostamento o disdetta.", link: { href: "/gestionale-simulato", label: "Apri il gestionale simulato" } },
 };
 
@@ -299,7 +367,7 @@ function Pannello({ nodo, caldo, onClose }: { nodo: Nodo; caldo: boolean; onClos
             ))}
             {richieste.data && richieste.data.items.filter((r) => r.status !== "done").length === 0 && <li className="text-[#E6EFEB]/60">Nessuna richiesta aperta.</li>}
           </ul>
-          <Link href="/control" className="mt-4 inline-block text-[14px] font-medium text-[#B8D8C5] hover:underline">Gestiscile da Oggi</Link>
+          <Link href="/control/persone" className="mt-4 inline-block text-[14px] font-medium text-[#B8D8C5] hover:underline">Apri Casi</Link>
         </div>
       )}
 

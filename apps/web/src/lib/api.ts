@@ -20,8 +20,9 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     // Sessione scaduta: serve un caricamento completo, così lo stato in memoria della sessione viene azzerato.
+    // Le chiamate di accesso restano fuori: lì un 401 è la risposta (credenziali errate) e il modulo deve mostrarla.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    if (res.status === 401 && typeof window !== "undefined") window.location.href = "/accesso";
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) window.location.href = "/accesso";
     throw new ApiError(res.status, data?.error?.code ?? "error", data?.error?.message ?? "Errore", data?.error?.details);
   }
   return data as T;

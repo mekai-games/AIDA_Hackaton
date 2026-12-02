@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
-import { Manrope } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Fraunces } from "next/font/google";
 import "@/styles/globals.css";
 
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+/**
+ * Caratteri di tutto il prodotto (sito, gestionale, accesso).
+ * Titoli e cifre in Fraunces, un serif morbido e caldo: cura, non tecnologia.
+ * Testo e interfaccia in Atkinson Hyperlegible Next, disegnato dal Braille Institute per chi vede meno bene.
+ * Geist Mono resta per codici e orari tecnici.
+ */
+const titoli = Fraunces({ subsets: ["latin"], axes: ["opsz", "SOFT"], variable: "--font-titoli", display: "swap" });
+const testo = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--font-testo", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Aida · La prevenzione che fa il primo passo", template: "%s · Aida" },
@@ -18,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="it" className={`${GeistSans.variable} ${GeistMono.variable} ${manrope.variable}`} suppressHydrationWarning>
+    <html lang="it" className={`${titoli.variable} ${testo.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{

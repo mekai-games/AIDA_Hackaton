@@ -48,8 +48,10 @@ struct ProfileView: View {
                 HStack(spacing: 14) {
                     Avatar(name: session.displayName, size: 56, persona: false)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(session.displayName).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(AidaColor.text)
-                        Text(model.data?.personal.email ?? session.me?.user.email ?? "").font(.subheadline).foregroundStyle(AidaColor.textSecondary)
+                        Text(session.displayName).font(AidaFont.gruppo).foregroundStyle(AidaColor.text)
+                        // Gli account creati sul momento hanno un indirizzo tecnico: al suo posto, cosa sono.
+                        let email = model.data?.personal.email ?? session.me?.user.email ?? ""
+                        Text(email.hasPrefix("nuovo-") ? "Account di prova" : email).font(.subheadline).foregroundStyle(AidaColor.textSecondary)
                     }
                 }
                 .padding(.vertical, 6)

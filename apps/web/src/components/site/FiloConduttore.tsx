@@ -5,7 +5,7 @@ import { useSize } from "./hooks";
 
 /**
  * Il filo conduttore: un tratto unico lungo il margine sinistro che avanza con lo scorrimento,
- * dall'hero fino alla visione. Solo trasformazioni (scaleY e translateY): nessun ricalcolo dell'impaginazione.
+ * dall'hero fino all'ultima sezione. Solo trasformazioni (scaleY e translateY): nessun ricalcolo dell'impaginazione.
  */
 export function FiloConduttore({ gutter, children }: { gutter: string; children: React.ReactNode }) {
   const reduce = useReducedMotion();

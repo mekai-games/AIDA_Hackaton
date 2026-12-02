@@ -3,17 +3,25 @@ import SwiftUI
 // Componenti condivisi di Aida Personal (versione 2, "Il filo"), costruiti sui token generati.
 // Tre livelli soltanto: fondo (avorio), foglio (bianco, senza bordo), campo (quiete/menta). Liste = righe, non card.
 
-// MARK: - Tipografia (SF Pro Rounded per titoli e cifre)
+// MARK: - Tipografia: titoli e cifre in Fraunces come sul sito, il resto in SF Pro
 
 enum AidaFont {
+    /// Fraunces morbido (asse SOFT al massimo, peso 560 come il sito), in due tagli ottici.
+    /// Segue Dynamic Type tramite `relativeTo`.
+    static func serif(_ size: CGFloat, relativeTo stile: Font.TextStyle, grande: Bool = true) -> Font {
+        .custom(grande ? "FrauncesAida-Titolo" : "FrauncesAida-Frase", size: size, relativeTo: stile)
+    }
+    /// Cifre a dimensione fissa (la tessera già scala da sola).
+    static func cifra(_ size: CGFloat) -> Font { .custom("FrauncesAida-Titolo", fixedSize: size) }
+
     /// Titolo di schermata.
-    static let titolo = Font.system(.largeTitle, design: .rounded, weight: .bold)
+    static let titolo = serif(36, relativeTo: .largeTitle)
     /// La frase principale della schermata (28 pt).
-    static let frase = Font.system(.title, design: .rounded, weight: .semibold)
+    static let frase = serif(28, relativeTo: .title, grande: false)
     /// Risposta di Aida (22 pt).
     static let risposta = Font.system(.title2, design: .default, weight: .regular)
     /// Titolo di gruppo.
-    static let gruppo = Font.system(.title3, design: .rounded, weight: .semibold)
+    static let gruppo = serif(21, relativeTo: .title3, grande: false)
     /// Testo grande di lettura.
     static let testoGrande = Font.system(.title3, design: .default, weight: .regular)
 }
@@ -44,19 +52,45 @@ private struct FoglioModifier: ViewModifier {
 
 extension View {
     /// Nelle schermate senza barra di navigazione: i contenuti che scorrono non passano sotto l'orologio.
+    /// La vela è lo stesso sfondo della schermata, ritagliato all'altezza della barra di stato: nessuna riga visibile.
     func velaBarraDiStato() -> some View {
-        overlay(alignment: .top) {
-            Color.clear
-                .frame(height: 0)
-                .background(AidaColor.bg.ignoresSafeArea(edges: .top))
-                .accessibilityHidden(true)
+        overlay {
+            GeometryReader { g in
+                AidaBackground()
+                    .mask {
+                        VStack(spacing: 0) {
+                            Rectangle().frame(height: g.safeAreaInsets.top)
+                            Spacer(minLength: 0)
+                        }
+                        .ignoresSafeArea()
+                    }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
 
-/// Fondo di lettura: avorio pieno, nessuna sfumatura.
+/// Lo sfondo del sito: avorio, menta che si accende in alto a destra, salvia appena accennata sotto.
+/// Fermo (nessuna animazione): non disturba la lettura e rispetta Riduci movimento.
 struct AidaBackground: View {
-    var body: some View { AidaColor.bg.ignoresSafeArea() }
+    @Environment(\.colorScheme) private var schema
+
+    var body: some View {
+        ZStack {
+            AidaColor.bg
+            if schema == .dark {
+                RadialGradient(colors: [AidaBrand.teal.opacity(0.32), .clear], center: UnitPoint(x: 0.9, y: 0.1), startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [AidaColor.thread.opacity(0.12), .clear], center: UnitPoint(x: 1, y: 0.7), startRadius: 0, endRadius: 360)
+            } else {
+                LinearGradient(colors: [Color(red: 0.890, green: 0.925, blue: 0.902), AidaColor.bg], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [Color(red: 0.722, green: 0.847, blue: 0.773).opacity(0.75), .clear], center: UnitPoint(x: 0.95, y: 0.12), startRadius: 0, endRadius: 380)
+                RadialGradient(colors: [Color(red: 0.384, green: 0.616, blue: 0.549).opacity(0.18), .clear], center: UnitPoint(x: 1, y: 0.72), startRadius: 0, endRadius: 340)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
 }
 
 /// Separatore sottile tra righe.
@@ -90,7 +124,9 @@ struct AidaPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, AidaSpace.s5)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(tint.opacity(enabled ? 1 : 0.45), in: RoundedRectangle(cornerRadius: AidaRadius.sheet, style: .continuous))
+            .background(tint.opacity(enabled ? 1 : 0.45), in: RoundedRectangle(cornerRadius: AidaRadius.control, style: .continuous))
+            // Ombra morbida sotto il pulsante principale, come sul sito.
+            .shadow(color: AidaBrand.tealInk.opacity(enabled && !configuration.isPressed ? 0.28 : 0), radius: 14, y: 10)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(AidaMotion.viva, value: configuration.isPressed)
     }
@@ -106,7 +142,7 @@ struct AidaSecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, AidaSpace.s5)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(AidaColor.calm, in: RoundedRectangle(cornerRadius: AidaRadius.sheet, style: .continuous))
+            .background(AidaColor.calm, in: RoundedRectangle(cornerRadius: AidaRadius.control, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(AidaMotion.viva, value: configuration.isPressed)
     }
@@ -118,6 +154,8 @@ struct AidaTextButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(AidaColor.accent)
+            // Sottolineatura in verde salvia, come i link di testo del sito.
+            .underline(true, pattern: .solid, color: AidaColor.thread.opacity(0.7))
             .frame(minHeight: 48)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.55 : 1)
@@ -150,6 +188,38 @@ struct AzioneGrande: View {
         }
         .buttonStyle(PressioneStyle())
         .accessibilityLabel(titolo)
+    }
+}
+
+/// Azione compatta: simbolo in un cerchio e una parola sotto. Quattro in fila al posto della griglia di card.
+struct AzioneCompatta: View {
+    let titolo: String
+    let simbolo: String
+    var etichettaVoce: String? = nil
+    var persona = false
+    let azione: () -> Void
+    @ScaledMetric(relativeTo: .body) private var lato: CGFloat = 54
+
+    var body: some View {
+        Button { Haptics.tap(); azione() } label: {
+            VStack(spacing: 6) {
+                Image(systemName: simbolo)
+                    .font(.system(size: lato * 0.38, weight: .medium))
+                    .foregroundStyle(persona ? AidaColor.humanText : AidaColor.accent)
+                    .frame(width: lato, height: lato)
+                    .background(persona ? AidaColor.humanSoft : AidaColor.calm, in: Circle())
+                // caption: «Accompagnami» entra intera nella colonna come le altre etichette.
+                Text(titolo)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AidaColor.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressioneStyle())
+        .accessibilityLabel(etichettaVoce ?? titolo)
     }
 }
 
@@ -239,8 +309,11 @@ struct RigaEtichetta<Leading: View>: View {
     var azione: String? = nil
     var freccia = true
     @ViewBuilder var leading: Leading
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
+        // Con i testi d'accessibilità l'azione scende sotto il titolo: il titolo resta intero, senza sillabe spezzate.
+        let grande = dynamicType.isAccessibilitySize
         HStack(spacing: 14) {
             leading
             VStack(alignment: .leading, spacing: 2) {
@@ -248,9 +321,10 @@ struct RigaEtichetta<Leading: View>: View {
                 if let sottotitolo {
                     Text(sottotitolo).font(.subheadline).foregroundStyle(AidaColor.textSecondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
+                if grande, let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
             }
             Spacer(minLength: 8)
-            if let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
+            if !grande, let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
             if freccia { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.textTertiary).accessibilityHidden(true) }
         }
         .padding(.vertical, 10)

@@ -205,6 +205,9 @@ function create(): State {
   return { driver, ready };
 }
 
+/** Una volta per caricamento del modulo: le migrazioni nuove si applicano anche a un server già acceso. */
+let migrazioniControllate: Promise<void> | null = null;
+
 async function raw(): Promise<Driver> {
   if (!g.__aidaDb) g.__aidaDb = create();
   try {
@@ -213,7 +216,13 @@ async function raw(): Promise<Driver> {
     g.__aidaDb = undefined;
     throw e;
   }
-  return g.__aidaDb.driver;
+  const driver = await g.__aidaDb.driver;
+  migrazioniControllate ??= migrate(driver).catch((e) => {
+    migrazioniControllate = null;
+    throw e;
+  });
+  await migrazioniControllate;
+  return driver;
 }
 
 /** Usato solo durante l'inizializzazione (seed) quando il db non è ancora "pronto". */

@@ -3,7 +3,7 @@ import type { SessionUser } from "./auth";
 import type { Q } from "./db";
 import { env } from "./env";
 import { GuardianBlock } from "./errors";
-import { audit, emit } from "./events";
+import { audit, emit, registraComunque } from "./events";
 
 /**
  * Guardian: controlli deterministici lato server. Nessuna di queste regole dipende dal modello linguistico.
@@ -88,10 +88,19 @@ export async function assertCanContact(
     throw new GuardianBlock("rifiuto_contatto", `Contatto bloccato: la persona ha chiesto di non essere contattata${profile.do_not_contact_reason ? ` (${profile.do_not_contact_reason})` : ""}.`);
   }
   if (a.invitationId) {
-    const inv = await q.one<{ status: string }>("select status from invitations where id = $1", [a.invitationId]);
+    const inv = await q.one<{ status: string; campaign_status: string | null }>(
+      "select i.status, k.status as campaign_status from invitations i left join prevention_campaigns k on k.id = i.campaign_id where i.id = $1",
+      [a.invitationId],
+    );
     if (inv && ["rifiutato", "gia_fatto"].includes(inv.status)) {
       await logBlock(q, "invito_chiuso", "Invito rifiutato o esame già fatto: nessuna insistenza.", a);
       throw new GuardianBlock("invito_chiuso", "Contatto bloccato: la persona ha già risposto (rifiuto o esame già fatto). Aida non insiste.");
+    }
+    // Una campagna in bozza o chiusa non parla con nessuno: i contatti partono solo quando è attiva.
+    if (inv?.campaign_status && inv.campaign_status !== "active") {
+      const bozza = inv.campaign_status === "draft";
+      await logBlock(q, "campagna_non_attiva", bozza ? "Campagna ancora in bozza: nessun contatto." : "Campagna chiusa: nessun contatto.", a);
+      throw new GuardianBlock("campagna_non_attiva", bozza ? "Contatto bloccato: la campagna è ancora in bozza. Attivala prima di contattare le persone." : "Contatto bloccato: la campagna è chiusa.");
     }
   }
   const counts = await q.one<{ today: number; week: number }>(
@@ -115,6 +124,7 @@ export async function assertCanContact(
       });
       return;
     }
+    await logBlock(q, "limite_frequenza", (counts?.today ?? 0) >= 1 ? "Già contattata oggi: serve una motivazione." : "Limite settimanale raggiunto: serve una motivazione.", a);
     throw new GuardianBlock(
       "limite_frequenza",
       (counts?.today ?? 0) >= 1
@@ -125,15 +135,21 @@ export async function assertCanContact(
   }
 }
 
-export async function logBlock(q: Q, rule: string, message: string, ctx: { citizenId?: string | null; invitationId?: string | null }) {
-  await emit(q, {
-    type: "guardian.blocked",
-    summary: `Guardian: ${message}`,
-    agents: ["guardian"],
-    citizenId: ctx.citizenId ?? null,
-    invitationId: ctx.invitationId ?? null,
-    payload: { rule },
-  });
+/**
+ * Registra il blocco. Chi blocca poi lancia GuardianBlock e la transazione si annulla:
+ * per questo l'evento si scrive fuori da essa, così resta nel registro e arriva al Dal vivo.
+ */
+export async function logBlock(_q: Q, rule: string, message: string, ctx: { citizenId?: string | null; invitationId?: string | null }) {
+  registraComunque((s) =>
+    emit(s, {
+      type: "guardian.blocked",
+      summary: `Guardian: ${message}`,
+      agents: ["guardian"],
+      citizenId: ctx.citizenId ?? null,
+      invitationId: ctx.invitationId ?? null,
+      payload: { rule },
+    }),
+  );
 }
 
 /** Matrice dei permessi (documentata e mostrata nelle Impostazioni). */

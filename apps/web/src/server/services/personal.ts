@@ -6,6 +6,7 @@ import { badRequest, forbidden, notFound } from "../errors";
 import { audit, emit, track } from "../events";
 import { dayLong, linkCode, maskPhone, PROGRAM_SHORT, timeShort, whenLong } from "../util";
 import { findAlternatives, loadAppointment } from "./scheduling";
+import { activeCampaigns, ensureDemoCampaigns } from "./campagneAssociazioni";
 import { ASSOCIATION_SCOPES, SUPPORT_KIND_LABEL } from "./community";
 
 /**
@@ -35,7 +36,7 @@ export async function resolveSubject(user: SessionUser, requested?: string | nul
     if (target === user.citizenId) {
       const c = await q.one<{ first_name: string; last_name: string }>("select first_name, last_name from citizens where id = $1", [target]);
       if (!c) throw notFound("Profilo cittadino");
-      return { citizenId: target, isSelf: true, scopes: ["*"], name: `${c.first_name} ${c.last_name}` };
+      return { citizenId: target, isSelf: true, scopes: ["*"], name: `${c.first_name} ${c.last_name}`.trim() };
     }
     const d = await q.one<{ scopes: string[]; first_name: string; last_name: string }>(
       `select d.scopes, c.first_name, c.last_name from authorized_delegates d join citizens c on c.id = d.citizen_id
@@ -44,7 +45,7 @@ export async function resolveSubject(user: SessionUser, requested?: string | nul
     );
     if (!d) throw notFound("Persona");
     if (needScope && !d.scopes.includes(needScope)) throw forbidden("Questa operazione non è inclusa nella delega ricevuta.");
-    return { citizenId: target, isSelf: false, scopes: d.scopes, name: `${d.first_name} ${d.last_name}` };
+    return { citizenId: target, isSelf: false, scopes: d.scopes, name: `${d.first_name} ${d.last_name}`.trim() };
   });
 }
 
@@ -272,12 +273,13 @@ export async function today(user: SessionUser, subject: Subject) {
 
 // ───────────── Associazione ─────────────
 export async function associationView(user: SessionUser, subject: Subject) {
+  await ensureDemoCampaigns();
   const view = await withUser(claimsFor(user), async (q) => {
     const m = await q.one<{ association_id: string; status: string; shared_scopes: string[]; linked_at: string }>(
       "select association_id, status, shared_scopes, linked_at from association_memberships where citizen_id = $1 order by (status = 'active') desc, linked_at desc limit 1",
       [subject.citizenId],
     );
-    const directory = await q.all<{ id: string; name: string; description: string }>("select id, name, description from associations order by name");
+    const directory = await q.all<{ id: string; name: string; description: string }>("select id, name, description from associations order by created_at, name");
     const aid = m?.association_id ?? directory[0]?.id;
     const a = aid ? await q.one<Record<string, unknown>>("select id, name, description, referent_name, referent_role, phone, email, address, hours, services from associations where id = $1", [aid]) : null;
     const posts = aid ? await q.all<{ id: string; title: string; body: string; published_at: string }>("select id, title, body, published_at from association_posts where association_id = $1 order by published_at desc limit 5", [aid]) : [];
@@ -285,7 +287,9 @@ export async function associationView(user: SessionUser, subject: Subject) {
       "select id, kind, message, status, created_at, response, assigned_to, appointment_id from support_requests where citizen_id = $1 order by created_at desc",
       [subject.citizenId],
     );
+    const campaigns = await activeCampaigns(q, m?.status === "active" ? m.association_id : null);
     return {
+      campaigns,
       membership: m ? { associationId: m.association_id, status: m.status, sharedScopes: m.shared_scopes, linkedAt: new Date(m.linked_at).toISOString() } : null,
       association: a
         ? {
@@ -363,7 +367,7 @@ export async function subjectsFor(user: SessionUser) {
       [user.id],
     );
     return [
-      ...(self && user.citizenId ? [{ citizenId: user.citizenId, name: `${self.first_name} ${self.last_name}`, relation: "Tu", isSelf: true, scopes: ["*"] }] : []),
+      ...(self && user.citizenId ? [{ citizenId: user.citizenId, name: `${self.first_name} ${self.last_name}`.trim(), relation: "Tu", isSelf: true, scopes: ["*"] }] : []),
       ...others.map((o) => ({ citizenId: o.citizen_id, name: `${o.first_name} ${o.last_name}`, relation: o.relation ? `Assisti come ${o.relation}` : "Persona che assisti", isSelf: false, scopes: o.scopes })),
     ];
   });

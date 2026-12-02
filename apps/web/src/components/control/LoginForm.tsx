@@ -23,7 +23,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
     setError(null);
     try {
       const r = await api<{ user: { role: string } }>("/auth/session", { json: payload });
-      router.replace(r.user.role === "association_operator" ? "/control/rete" : "/control");
+      router.replace(r.user.role === "association_operator" ? "/control/persone" : "/control");
       router.refresh();
     } catch (e) {
       setError((e as Error).message === "Accesso richiesto." ? "Email o password non corretti." : (e as Error).message);

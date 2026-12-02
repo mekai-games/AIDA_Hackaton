@@ -1,9 +1,31 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { AgentKey } from "./agents/registry";
 import { type AgentPulse, type BusEvent, encodeSignal } from "./bus";
-import { EVENTS_CHANNEL } from "./db";
-import type { Q } from "./db";
+import { EVENTS_CHANNEL, type Q, withSystem } from "./db";
+import { GuardianBlock } from "./errors";
+
+/** Contesto asincrono vuoto, preso al caricamento del modulo: fuori da qualunque transazione in corso. */
+const fuoriDaOgniTransazione = AsyncLocalStorage.snapshot();
+
+/**
+ * Scrive nel registro anche quando la transazione corrente verrà annullata.
+ * Serve per i blocchi del Guardian: l'operazione bloccata si annulla, ma il blocco deve restare (registro e Dal vivo).
+ * Parte dopo la transazione corrente, in una transazione sua.
+ */
+/** Esegue fn nel contesto vuoto (nessuna transazione né richiesta): per timer di lunga durata come quelli di Aida al lavoro. */
+export function eseguiFuori(fn: () => void) {
+  fuoriDaOgniTransazione(fn);
+}
+
+export function registraComunque(fn: (q: Q) => Promise<unknown>) {
+  fuoriDaOgniTransazione(() =>
+    setTimeout(() => {
+      withSystem(fn).catch((e) => console.error("[aida] registro fuori transazione", e));
+    }, 0),
+  );
+}
 
 export interface EmitInput {
   type: string;
@@ -92,7 +114,18 @@ export async function track<T>(
     return out;
   } catch (err) {
     const blocked = (err as { code?: string })?.code === "guardian_blocked" || (err as { code?: string })?.code === "confirmation_required";
-    await q.all("update agent_tasks set status=$2, error=$3, finished_at=now() where id=$1", [task!.id, blocked ? "blocked" : "failed", String((err as Error)?.message ?? err)]);
+    const error = String((err as Error)?.message ?? err);
+    await q.all("update agent_tasks set status=$2, error=$3, finished_at=now() where id=$1", [task!.id, blocked ? "blocked" : "failed", error]);
+    // L'errore annulla la transazione e con lei il compito: un blocco del Guardian resta comunque nel registro dei compiti.
+    if (err instanceof GuardianBlock) {
+      registraComunque((s) =>
+        s.all(
+          `insert into agent_tasks (id, agent_key, correlation_id, kind, status, input, error, finished_at) values ($1,$2,$3,$4,'blocked',$5,$6,now())
+           on conflict (id) do update set status = 'blocked', error = excluded.error, finished_at = excluded.finished_at`,
+          [task!.id, agent, opts.correlationId ?? null, kind, JSON.stringify(input), error],
+        ),
+      );
+    }
     if (!blocked) await q.all("update agents set error_count = error_count + 1, last_activity_at = now(), last_activity = $2 where key = $1", [agent, `errore: ${kind}`]);
     await notify(q, { k: "pulse", p: { kind: "agent", agent, status: "error", task: kind, from: opts.from, correlationId: opts.correlationId, at: new Date().toISOString() } });
     throw err;

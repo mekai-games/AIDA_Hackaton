@@ -62,13 +62,13 @@ struct PathwayView: View {
                         VStack(spacing: 0) {
                             Linea()
                             NavigationLink { HealthSpaceView() } label: {
-                                RigaEtichetta(titolo: "Documenti condivisi", sottotitolo: "Chi li ha condivisi e quando") {
+                                RigaEtichetta(titolo: "Documenti condivisi") {
                                     SimboloTondo(simbolo: "doc.text")
                                 }
                             }
                             .buttonStyle(.plain)
                         }
-                        NotaContesto("Aida mostra le attività del percorso. Non dà valutazioni cliniche.")
+                        NotaContesto("Aida non dà valutazioni cliniche.")
                     }
                 }
                 .padding(.horizontal, 20)
@@ -331,9 +331,6 @@ private struct RigaPasso: View {
                     PillolaAzione(testo: a.canConfirm ? "Conferma" : "Cosa portare") { onAppuntamento(a) }
                 }
             } else {
-                if let d = passo.description {
-                    Text(d).font(.body).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)
-                }
                 if let quando = passo.dateLabel {
                     Text(quando.capFirst).font(.subheadline).foregroundStyle(AidaColor.textSecondary)
                 }

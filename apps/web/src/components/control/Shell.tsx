@@ -1,6 +1,6 @@
 "use client";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { BarChart3, CalendarDays, ChevronsLeft, ChevronsRight, HeartHandshake, LogOut, MapPin, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronsLeft, ChevronsRight, LogOut, MapPin, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,11 +19,9 @@ import { cn } from "@/lib/utils";
 const STAFF = ["institutional_operator", "administrator"];
 const NAV = [
   { group: "lavoro", href: "/control", label: "Oggi", icon: Sunrise, roles: STAFF },
-  { group: "lavoro", href: "/control/persone", label: "Persone", icon: Users, roles: STAFF },
-  { group: "lavoro", href: "/control/agenda", label: "Agenda", icon: CalendarDays, roles: STAFF },
+  { group: "lavoro", href: "/control/persone", label: "Casi", icon: Users, roles: [...STAFF, "association_operator"] },
   { group: "lavoro", href: "/control/eventi", label: "Eventi", icon: MapPin, roles: [...STAFF, "association_operator"] },
   { group: "lavoro", href: "/control/campagne", label: "Campagne", icon: Megaphone, roles: STAFF },
-  { group: "lavoro", href: "/control/rete", label: "Rete", icon: HeartHandshake, roles: [...STAFF, "association_operator"] },
   { group: "aida", href: "/control/dal-vivo", label: "Dal vivo", icon: Orbit, roles: [...STAFF, "association_operator"] },
   { group: "aida", href: "/control/analisi", label: "Analisi", icon: BarChart3, roles: STAFF },
 ];
@@ -159,6 +157,18 @@ function Frame({ user, staff, children }: { user: { name: string; role: string }
             );
           })}
         </nav>
+
+        <div className={cn("px-3 pb-2", collapsed && "px-2")}>
+          <Link
+            href="/"
+            title={collapsed ? "Torna al sito" : undefined}
+            aria-label={collapsed ? "Torna al sito" : undefined}
+            className={cn("group flex h-10 items-center gap-2.5 rounded-control px-3 text-[13.5px] text-ink-3 transition-colors hover:bg-calm hover:text-ink", collapsed && "justify-center px-0")}
+          >
+            <ArrowLeft className="size-4 shrink-0 transition-transform duration-200 group-hover:-translate-x-0.5" />
+            {!collapsed && <span className="whitespace-nowrap">Torna al sito</span>}
+          </Link>
+        </div>
 
         <PresenzaLaterale collapsed={collapsed} staff={staff} />
 

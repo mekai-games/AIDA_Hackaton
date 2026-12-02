@@ -304,8 +304,31 @@ struct AssociationViewResponse: Codable {
     let availableScopes: [ScopeOption]
     let directory: [DirectoryEntry]
     let canRequestSupport: Bool
+    /// Campagne attive di tutte le associazioni del territorio, anche senza collegamento.
+    let campaigns: [AssociationCampaign]?
 
     var isLinked: Bool { membership?.status == "active" }
+}
+
+struct AssociationCampaign: Codable, Identifiable, Hashable {
+    struct Ente: Codable, Hashable {
+        let id: String
+        let name: String
+        let phone: String?
+        let address: String?
+        let referent: String?
+    }
+    let id: String
+    let title: String
+    let summary: String
+    let body: String
+    let howToJoin: String
+    let area: String
+    let startsOn: String
+    let endsOn: String
+    let periodLabel: String
+    let association: Ente
+    let isLinked: Bool
 }
 
 struct SupportCreated: Codable {

@@ -90,13 +90,18 @@ function NuovaCampagna({ onClose }: { onClose: () => void }) {
   const leggi = async (file?: File | null) => {
     if (!file) return;
     const testo = await file.text();
-    setCsv({ nome: file.name, testo, righe: Math.max(0, testo.trim().split(/\r?\n/).length - 1) });
+    // Come il server: righe non vuote, e la prima conta come intestazione solo se nomina le colonne («nome»).
+    const righe = testo.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    setCsv({ nome: file.name, testo, righe: righe.length - (righe[0]?.toLowerCase().includes("nome") ? 1 : 0) });
   };
+  // Se la campagna è già stata creata e si è fermato solo l'import, il nuovo tentativo riprende da lì (niente doppioni).
+  const creata = useRef<string | null>(null);
   const crea = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const { id } = await api<{ id: string }>("/campaigns", { json: { name: f.name.trim(), program: f.program, district: f.district || null, ...(f.description.trim() ? { description: f.description.trim() } : {}), startsOn: f.startsOn, endsOn: f.endsOn } });
+      creata.current ??= (await api<{ id: string }>("/campaigns", { json: { name: f.name.trim(), program: f.program, district: f.district || null, ...(f.description.trim() ? { description: f.description.trim() } : {}), startsOn: f.startsOn, endsOn: f.endsOn } })).id;
+      const id = creata.current;
       if (csv) await api(`/campaigns/${id}/import`, { method: "POST", body: csv.testo, headers: { "content-type": "text/csv" } });
       router.push(`/control/campagne/${id}`);
     } catch (e) {

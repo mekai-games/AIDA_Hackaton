@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Accesso alla piattaforma" };
 
 export default async function AccessoPage() {
   const user = await currentUser();
-  if (user) redirect(user.role === "association_operator" ? "/control/rete" : "/control");
+  if (user) redirect(user.role === "association_operator" ? "/control/persone" : "/control");
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden bg-teal text-white lg:flex lg:flex-col lg:justify-between lg:p-12">

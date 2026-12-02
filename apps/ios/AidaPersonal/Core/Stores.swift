@@ -21,8 +21,14 @@ final class AppSettings {
     var readAloud: Bool { didSet { d.set(readAloud, forKey: "readAloud") } }
     var lastSubjectId: String? { didSet { d.set(lastSubjectId, forKey: "lastSubjectId") } }
 
-    /// Server pubblicato su Vercel (database condiviso su Supabase). Per lo sviluppo locale: Profilo → Server → http://localhost:3000.
-    static let defaultAPIBaseURL = "https://aida-ruby.vercel.app"
+    /// Indirizzo predefinito del server: quello della build se impostato (AIDA_API_BASE_URL, per esempio il Mac
+    /// nella rete locale), altrimenti il server pubblicato su Vercel (database condiviso su Supabase).
+    /// Per lo sviluppo locale: Profilo → Server → http://localhost:3000.
+    static var defaultAPIBaseURL: String {
+        let fromBuild = (Bundle.main.object(forInfoDictionaryKey: "AidaAPIBaseURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return fromBuild.hasPrefix("http") ? fromBuild : "https://aida-ruby.vercel.app"
+    }
 
     private init() {
         apiBaseURL = d.string(forKey: "apiBaseURL") ?? AppSettings.defaultAPIBaseURL
@@ -102,6 +108,24 @@ final class SessionStore {
         do {
             struct B: Encodable { let account: String }
             let t: Tokens = try await api.post("/auth/demo", body: B(account: account))
+            api.store(t)
+            selectedSubjectId = nil
+            AppSettings.shared.lastSubjectId = nil
+            try await reloadMe()
+            withAnimation(AidaMotion.spring) { phase = .signedIn }
+            Haptics.success()
+        } catch {
+            lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Haptics.error()
+        }
+    }
+
+    /// Account dimostrativo nuovo e vuoto, con il nome scritto sul momento.
+    func loginNuovo(nome: String, cognome: String) async {
+        lastError = nil
+        do {
+            struct B: Encodable { let firstName: String; let lastName: String }
+            let t: Tokens = try await api.post("/auth/demo/nuovo", body: B(firstName: nome, lastName: cognome))
             api.store(t)
             selectedSubjectId = nil
             AppSettings.shared.lastSubjectId = nil

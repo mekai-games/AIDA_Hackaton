@@ -104,6 +104,7 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.easeOut(duration: AidaMotion.breve)) { tastieraVisibile = false }
         }
+        .onAppear { router.tab = .today } // dopo ogni accesso si riparte da Oggi
         .onChange(of: router.tab) { _, t in
             Haptics.selection()
             visitate.insert(t)
@@ -176,25 +177,36 @@ struct BarraSchede: View {
         return Button {
             router.tab = .aida
         } label: {
-            VStack(spacing: 1) {
-                PresenzaAida(stato: .riposo, lato: 38)
-                    .frame(width: 48, height: 38)
-                    .scaleEffect(attiva ? 1.08 : 1)
-                    .animation(AidaMotion.viva, value: attiva)
-                    .overlay(alignment: .topTrailing) {
-                        if router.aidaHaNovita {
-                            Circle().fill(AidaColor.aida)
-                                .frame(width: 11, height: 11)
-                                .overlay(Circle().strokeBorder(AidaColor.surface, lineWidth: 2))
-                                .offset(x: 2, y: -2)
-                                .transition(.scale.combined(with: .opacity))
-                        }
+            // Stessa struttura delle altre voci (zona icona alta 28, poi l'etichetta): le scritte stanno
+            // tutte sulla stessa linea. Il logo, più grande, si appoggia sul fondo della zona e sporge in alto.
+            VStack(spacing: 3) {
+                Color.clear
+                    .frame(height: 28)
+                    .overlay(alignment: .bottom) {
+                        // Solo il blocco con il cuore, senza la piastrella chiara: sulla barra scura
+                        // la piastrella faceva da contorno bianco. Stesso file originale, sfondo tolto.
+                        Image("AidaGlyph")
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 33, height: 29)
+                            .accessibilityHidden(true)
+                            .scaleEffect(attiva ? 1.08 : 1, anchor: .bottom)
+                            .animation(AidaMotion.viva, value: attiva)
+                            .overlay(alignment: .topTrailing) {
+                                if router.aidaHaNovita {
+                                    Circle().fill(AidaColor.aida)
+                                        .frame(width: 11, height: 11)
+                                        .overlay(Circle().strokeBorder(AidaColor.surface, lineWidth: 2))
+                                        .offset(x: 2, y: -2)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+                            }
                     }
-                Text("Aida").font(.caption2.weight(attiva ? .bold : .semibold))
+                Text("Aida").font(.caption2.weight(attiva ? .bold : .semibold)).lineLimit(1)
                     .foregroundStyle(attiva ? AidaColor.accent : AidaColor.textSecondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .offset(y: -4)
+            .frame(maxWidth: .infinity, minHeight: 50)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

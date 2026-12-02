@@ -3,6 +3,7 @@ import { bus, ensureListening, type AgentPulse, type BusEvent } from "@/server/b
 import { withSystem } from "@/server/db";
 import { errorResponse } from "@/server/http";
 import { unauthorized } from "@/server/errors";
+import { avviaAutopilota } from "@/server/services/autopilota";
 
 export const dynamic = "force-dynamic";
 /** Su Vercel una funzione non resta aperta all'infinito: lo stream si chiude da sé e il client si ricollega. */
@@ -56,6 +57,8 @@ async function backfill(user: SessionUser, after: number): Promise<BusEvent[]> {
 export async function GET(req: Request) {
   const user = await authFromRequest(req).catch(() => null);
   if (!user || !["institutional_operator", "administrator", "association_operator"].includes(user.role)) return errorResponse(unauthorized());
+  // Con il gestionale aperto Aida lavora da sola: il battito parte una volta e resta acceso per il processo.
+  avviaAutopilota();
   await ensureListening();
   const after = Number(new URL(req.url).searchParams.get("after") ?? "");
   const enc = new TextEncoder();

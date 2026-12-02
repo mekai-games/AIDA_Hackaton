@@ -83,7 +83,7 @@ export function flussoDaEvento(e: Pick<LiveEvent, "id" | "type" | "summary" | "a
     case "intervention.created":
       return mk(["aida", "operatore"], "serve una persona", { tono: "persona" });
     case "intervention.resolved":
-      return mk(["operatore", "aida"], "risolto", { tono: "persona" });
+      return e.actorKind === "association" ? mk(["associazione", "community", "aida"], "caso chiuso", { tono: "persona" }) : mk(["operatore", "aida"], "risolto", { tono: "persona" });
     case "guardian.clinical":
       return mk([e.agents.includes("navigator") ? "navigator" : "voice", "guardian", e.agents.includes("navigator") ? "navigator" : "voice"], p.kind === "emergency" ? "indica il 112" : "rimanda al medico", { bloccato: true });
     case "guardian.blocked":
@@ -97,6 +97,20 @@ export function flussoDaEvento(e: Pick<LiveEvent, "id" | "type" | "summary" | "a
       return mk(["operatore", "insight", "outreach"], "scenario 20 giorni");
     case "invitation.done_elsewhere":
       return mk(["voice", "scheduling", "gestionale"], "già fatto");
+    case "outreach.call":
+      return p.risponde ? mk(["aida", "outreach", "voice", "telefono", "voice"], "chiama", { tono: "persona" }) : mk(["aida", "outreach", "voice", "telefono"], "chiama");
+    case "outreach.pharmacy":
+      return mk(["aida", "outreach", "community"], "avvisa la farmacia");
+    case "outreach.silence":
+      return mk(["outreach", "memory"], "nessuna risposta");
+    case "outreach.learned":
+      return mk(["outreach", "memory"], "ricorda il canale");
+    case "community.match":
+      return mk(["aida", "community", "operatore"], "propone un volontario");
+    case "intervention.assigned":
+      return mk(["operatore", "community", "associazione"], "affida al volontario", { tono: "persona" });
+    case "autopilot.status":
+      return mk(["operatore", "aida"], "Aida al lavoro", { tono: "persona" });
     case "campaign.created":
     case "campaign.status":
     case "campaign.import":

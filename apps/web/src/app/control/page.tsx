@@ -19,13 +19,12 @@ import { usePresence } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 interface Need { kind: "intervento" | "fatto" | "proposta"; id: string; sub: string; text: string; quote?: string | null; citizenId: string | null; citizenName: string | null; at: string; priority: "normale" | "alta" }
-interface Ready { invitationId: string; citizenId: string; name: string; sub: string; status: string; letterReturned: boolean; channel: string; headline: string; demo: string | null }
+interface Nuovo { citizenId: string; name: string; at: string; invited: boolean; appointmentLabel: string | null }
 interface Overview {
   scope: { label: string };
   kpis: { sent: number; reached: number; confirmed: number; presented: number };
   toReach: number;
   needsYou: Need[];
-  readyToContact: { items: Ready[]; ready: number; sampled: number };
   series: { day: string; confirmed: number; reached: number }[];
   channels: { channel: string; label: string; attempts: number; answered: number; rate: number }[];
   barriers: { key: string; name: string; n: number }[];
@@ -39,7 +38,8 @@ export default function Oggi() {
   const [campaign, setCampaign] = useState("");
   const [vista, setVista] = useState<"adesioni" | "canali" | "barriere">("adesioni");
   const { data, reload } = useApi<Overview>(`/control/overview${campaign ? `?campaignId=${campaign}` : ""}`);
-  useLiveRefresh(reload);
+  const nuovi = useApi<{ items: Nuovo[] }>("/control/nuovi");
+  useLiveRefresh((silent) => { reload(silent); nuovi.reload(silent); });
   const h = now ? new Date(now).getHours() : 9;
   const saluto = h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
 
@@ -59,9 +59,7 @@ export default function Oggi() {
         <>
           <section className="mt-6" aria-label="Stato delle campagne">
             <motion.h1 {...passo(0)} className="font-display text-[40px] font-semibold leading-[1.14] tracking-[-0.035em]">
-              <Link href="/control/persone?bucket=da_raggiungere" className="group">
-                <Cifra value={data.toReach} className="text-accent" /> persone <span className="underline-offset-[6px] group-hover:underline">non sono ancora state raggiunte</span>.
-              </Link>
+              <Cifra value={data.toReach} className="text-accent" /> persone non sono ancora state raggiunte.
             </motion.h1>
             <motion.p {...passo(1)} className="mt-1 font-display text-[40px] font-semibold leading-[1.14] tracking-[-0.035em] text-ink-3">
               <Cifra value={data.kpis.confirmed} className="text-ink" /> appuntamenti sono confermati.
@@ -80,12 +78,16 @@ export default function Oggi() {
 
           <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
             <motion.section {...passo(3)} className="rounded-sheet bg-surface px-7 py-6 shadow-xs">
-              <Coda titolo="Serve una persona" conto={data.needsYou.length} vuoto="Nessuna richiesta aperta. Aida ti avvisa quando serve.">
+              {(nuovi.data?.items.length ?? 0) > 0 && (
+                <>
+                  <Coda titolo="Nuove nell'app" conto={nuovi.data!.items.length} vuoto="">
+                    {nuovi.data!.items.map((n) => <RigaNuovo key={n.citizenId} n={n} onDone={() => { nuovi.reload(); reload(true); }} />)}
+                  </Coda>
+                  <div className="my-6 h-px bg-line" />
+                </>
+              )}
+              <Coda titolo="Serve una persona" conto={data.needsYou.length} vuoto="Nessuna richiesta aperta. Aida ti avvisa quando serve." link={{ href: "/control/persone", label: "Apri Casi" }}>
                 {data.needsYou.slice(0, 6).map((n) => <RigaBisogno key={`${n.kind}-${n.id}`} n={n} onDone={() => reload(true)} />)}
-              </Coda>
-              <div className="my-6 h-px bg-line" />
-              <Coda titolo="Pronte per un contatto" conto={data.readyToContact.items.length} vuoto="Nessun contatto consigliato in questo momento." link={{ href: "/control/persone?bucket=da_raggiungere", label: "Vedi tutte" }}>
-                {data.readyToContact.items.map((r) => <RigaContatto key={r.invitationId} r={r} onDone={() => reload(true)} />)}
               </Coda>
             </motion.section>
             <motion.div {...passo(4)}>
@@ -153,48 +155,40 @@ function RigaBisogno({ n, onDone }: { n: Need; onDone: () => void }) {
       ) : n.kind === "proposta" ? (
         <Link href="/control/analisi?vista=barriere" className="text-[13px] font-medium text-accent hover:underline">Vedi</Link>
       ) : (
-        <div className="flex items-center gap-1.5">
-          {n.citizenId && <Link href={`/control/persone?persona=${n.citizenId}`} className="rounded-control px-2.5 py-1.5 text-[13px] font-medium text-accent hover:bg-calm">{n.sub === "richiamata" ? "Richiama" : "Apri"}</Link>}
-          <Button size="sm" variant="ghost" onClick={() => act(() => api(`/interventions/${n.id}`, { json: { resolution: n.sub === "irraggiungibile" ? "Affidata ai volontari" : "Gestita dall'operatore" } }))}>
-            {n.sub === "irraggiungibile" ? "Affida ai volontari" : "Fatto"}
-          </Button>
-        </div>
+        <Link href="/control/persone" className="rounded-control px-2.5 py-1.5 text-[13px] font-medium text-accent hover:bg-calm">{n.sub === "irraggiungibile" ? "Scegli il volontario" : "Apri"}</Link>
       )}
     </motion.li>
   );
 }
 
-function RigaContatto({ r, onDone }: { r: Ready; onDone: () => void }) {
+/** Persona che ha appena creato un account vuoto in Aida Personal (demo): un tocco e l'invito arriva sull'app. */
+function RigaNuovo({ n, onDone }: { n: Nuovo; onDone: () => void }) {
   const [state, setState] = useState<"idle" | "busy" | "sent" | string>("idle");
-  const sms = async () => {
+  const invita = async () => {
     setState("busy");
     try {
-      const res = await api<{ sent: boolean; reason?: string }>(`/invitations/${r.invitationId}/sms`, { json: {} });
-      setState(res.sent ? "sent" : res.reason ?? "Non inviato");
+      await api(`/control/nuovi/${n.citizenId}`, { method: "POST" });
+      setState("sent");
       setTimeout(onDone, 1600);
     } catch (e) {
       setState((e as ApiError).message);
     }
   };
+  const fatto = n.invited || state === "sent";
   return (
     <motion.li layout className="flex items-center gap-4 py-3">
-      <FiloStato status={r.status} width={72} />
-      <Link href={`/control/persone?persona=${r.citizenId}`} className="min-w-0 flex-1 hover:underline">
-        <span className="block truncate text-[14.5px] font-medium">{r.name}</span>
-        <span className="block truncate text-[12.5px] text-ink-3">{r.sub}{r.letterReturned ? " · lettera tornata indietro" : ""}</span>
+      <FiloStato status="inviato" width={72} />
+      <Link href={`/control/persone?persona=${n.citizenId}`} className="min-w-0 flex-1 hover:underline">
+        <span className="block truncate text-[14.5px] font-medium">{n.name}</span>
+        <span className="block truncate text-[12.5px] text-ink-3">{n.appointmentLabel ?? `Account creato nell'app ${fmtAgo(n.at)} · dimostrativo`}</span>
       </Link>
-      <span className="hidden w-52 truncate text-[13.5px] text-ink-2 md:block">{r.headline}</span>
       <div className="flex w-28 justify-end">
-        {state === "sent" ? (
-          <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ok"><Check className="size-4" />Inviato</motion.span>
+        {fatto ? (
+          <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ok"><Check className="size-4" />Invitata</motion.span>
         ) : state !== "idle" && state !== "busy" ? (
           <span className="text-right text-[12px] leading-tight text-persona-text">{state}</span>
-        ) : r.channel === "sms" ? (
-          <Button size="sm" variant="secondary" disabled={state === "busy"} onClick={sms}>{state === "busy" && <Loader2 className="animate-spin" />}Invia SMS</Button>
-        ) : r.channel === "voce" ? (
-          <Link href={`/control/persone?persona=${r.citizenId}&chiama=1`} className="inline-flex h-8 items-center rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-contrast shadow-xs hover:bg-teal-deep">Chiama</Link>
         ) : (
-          <Link href={`/control/persone?persona=${r.citizenId}`} className="text-[13px] font-medium text-accent hover:underline">Apri</Link>
+          <Button size="sm" variant="secondary" disabled={state === "busy"} onClick={invita}>{state === "busy" && <Loader2 className="animate-spin" />}Invita</Button>
         )}
       </div>
     </motion.li>
@@ -204,6 +198,9 @@ function RigaContatto({ r, onDone }: { r: Ready; onDone: () => void }) {
 function AidaAdesso() {
   const { now, state, sentence } = usePresence();
   const t = useNow();
+  const lavoro = useApi<{ attivo: boolean }>("/control/autopilota");
+  useLiveRefresh(lavoro.reload, (e) => e.type === "autopilot.status");
+  const attivo = lavoro.data?.attivo ?? false;
   return (
     <section aria-label="Aida adesso">
       <div className="flex items-center gap-4">
@@ -215,6 +212,15 @@ function AidaAdesso() {
           </p>
         </div>
       </div>
+      {lavoro.data && (
+        <p className="mt-5 flex items-start gap-2.5 rounded-control bg-calm px-3 py-2.5 text-[13px] leading-snug text-ink-2">
+          <span className="relative mt-[5px] grid size-2 shrink-0 place-items-center" aria-hidden>
+            {attivo && <span className="absolute inset-0 rounded-full bg-thread motion-safe:animate-ping" />}
+            <span className={cn("relative size-2 rounded-full", attivo ? "bg-thread" : "bg-ink-3/50")} />
+          </span>
+          <span>{attivo ? <><b className="font-semibold text-ink">Aida al lavoro.</b> Sceglie da sola chi contattare, con quale canale e a che ora, e ricorda cosa funziona.</> : <><b className="font-semibold text-ink">Contatti automatici in pausa.</b> Li riprendi da Dal vivo.</>}</span>
+        </p>
+      )}
       <ul className="mt-6 space-y-3.5">
         <AnimatePresence initial={false}>
           {now?.recent.slice(0, 5).map((e) => (
@@ -227,6 +233,7 @@ function AidaAdesso() {
         {now && now.recent.length === 0 && <li className="text-[13.5px] leading-relaxed text-ink-3">Nessuna attività in questa sessione. Quando Aida chiama o qualcuno usa l&apos;app, lo vedi qui.</li>}
       </ul>
       <Link href="/control/dal-vivo" className="mt-5 inline-block text-[13.5px] font-medium text-accent hover:underline">Guarda Aida dal vivo</Link>
+      <p className="mt-2 text-[12px] text-ink-3">Nel prototipo SMS e telefonate sono simulati.</p>
     </section>
   );
 }

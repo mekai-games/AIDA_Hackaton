@@ -70,7 +70,7 @@ struct AssociationView: View {
         ZStack {
             AidaBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 22) {
                     HStack(alignment: .center, spacing: 10) {
                         BlurInText(text: titolo, font: AidaFont.titolo).foregroundStyle(AidaColor.text).id(titolo)
                         Spacer(minLength: 8)
@@ -145,6 +145,10 @@ struct AssociationView: View {
             .passo(2)
         }
 
+        if let campagne = d.campaigns, !campagne.isEmpty {
+            GruppoCampagne(campagne: campagne).passo(3)
+        }
+
         if let evs = a.events, !evs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 TitoloGruppo("I suoi eventi")
@@ -159,25 +163,29 @@ struct AssociationView: View {
         }
 
         if let posts = a.posts, !posts.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 TitoloGruppo("Novità")
                 ForEach(Array(posts.prefix(2).enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Linea() }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(p.title).font(.body.weight(.semibold)).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)
-                        Text(p.body).font(.subheadline).foregroundStyle(AidaColor.textSecondary).lineLimit(3)
-                        Text(AidaDate.relative(p.publishedAt).capFirst).font(.footnote).foregroundStyle(AidaColor.textTertiary)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(p.title).font(.body).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text(AidaDate.relative(p.publishedAt)).font(.footnote).foregroundStyle(AidaColor.textTertiary)
                     }
+                    .padding(.vertical, 10)
                     .accessibilityElement(children: .combine)
+                    .accessibilityHint(p.body)
                 }
             }
             .passo(4)
         }
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Linea()
+            rigaVicino
             if isSelf {
-                RigaPersona(titolo: "Cosa condividi con l'associazione", sottotitolo: "Mai i tuoi documenti sanitari") {
+                Linea()
+                RigaPersona(titolo: "Cosa condividi", sottotitolo: "Mai i documenti sanitari") {
                     SimboloTondo(simbolo: "hand.raised")
                 } onTap: {
                     condivisione = true
@@ -189,33 +197,33 @@ struct AssociationView: View {
         }
     }
 
-    /// Il referente, grande: è la persona a cui ci si rivolge.
+    /// Il referente in una riga: la persona a cui ci si rivolge, con chiamata e messaggio a un tocco.
     private func referente(_ a: AssociationProfile) -> some View {
         let nome = a.referent?.name ?? a.name
-        return VStack(spacing: 4) {
-            Avatar(name: nome, size: 96)
-                .padding(.bottom, 8)
-            Text(nome).font(AidaFont.frase).foregroundStyle(AidaColor.text).multilineTextAlignment(.center)
-            if let ruolo = a.referent?.role {
-                Text(ruolo).font(.body).foregroundStyle(AidaColor.textSecondary).multilineTextAlignment(.center)
-            }
-            if let orari = a.hours {
-                Text(orari).font(.footnote).foregroundStyle(AidaColor.textTertiary).multilineTextAlignment(.center).padding(.top, 2)
-            }
-            HStack(spacing: 12) {
-                if a.phone != nil {
-                    Button { Haptics.tap(); Directions.call(a.phone) } label: { Label("Chiama", systemImage: "phone") }
-                        .buttonStyle(AidaSecondaryButtonStyle())
-                }
-                if a.email != nil {
-                    Button { Haptics.tap(); Directions.mail(a.email) } label: { Label("Scrivi", systemImage: "envelope") }
-                        .buttonStyle(AidaSecondaryButtonStyle())
+        return HStack(spacing: 14) {
+            Avatar(name: nome, size: 64)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(nome).font(AidaFont.gruppo).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)
+                if let ruolo = a.referent?.role {
+                    Text(ruolo).font(.subheadline).foregroundStyle(AidaColor.textSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.top, 14)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(a.hours ?? "")
+            Spacer(minLength: 4)
+            if a.phone != nil { BottoneTondo(simbolo: "phone", etichetta: "Chiama \(nome)") { Directions.call(a.phone) } }
+            if a.email != nil { BottoneTondo(simbolo: "envelope", etichetta: "Scrivi a \(nome)") { Directions.mail(a.email) } }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
+    }
+
+    /// ASL e associazioni reali vicine (Mappe di Apple).
+    private var rigaVicino: some View {
+        NavigationLink { NearbyView() } label: {
+            RigaEtichetta(titolo: "Vicino a te", sottotitolo: "ASL e associazioni") {
+                SimboloTondo(simbolo: "map")
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func richiesta(_ r: SupportRequest) -> some View {
@@ -246,15 +254,18 @@ struct AssociationView: View {
         if isSelf {
             StatoVuoto(
                 frase: "Nessuna associazione collegata.",
-                dettaglio: "I volontari possono accompagnarti agli appuntamenti e aiutarti con le prenotazioni.",
+                dettaglio: "I volontari ti accompagnano agli appuntamenti.",
                 azione: d.directory.isEmpty ? nil : "Collega un'associazione",
                 onAzione: d.directory.isEmpty ? nil : {
                     if d.directory.count == 1 { daCollegare = d.directory.first } else { sceltaAssociazione = true }
                 }
             )
+            if let campagne = d.campaigns, !campagne.isEmpty { GruppoCampagne(campagne: campagne) }
+            VStack(spacing: 0) { Linea(); rigaVicino }
             NotaContesto("Scegli tu cosa condividere. Puoi scollegarla quando vuoi.")
         } else {
             StatoVuoto(frase: "\(session.currentSubject?.firstName ?? "Questa persona") non ha un'associazione collegata.")
+            if let campagne = d.campaigns, !campagne.isEmpty { GruppoCampagne(campagne: campagne) }
         }
     }
 }

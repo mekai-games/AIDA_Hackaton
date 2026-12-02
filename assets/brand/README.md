@@ -6,6 +6,7 @@ Logo e scritta sono usati **così come forniti**: ritagliati dal riferimento, ne
 | File | Contenuto |
 |---|---|
 | `aida-icon.png` | icona (piastrella con blocco e cuore sorridente), sfondo del pannello reso trasparente |
+| `aida-glyph.png` | solo il blocco con il cuore, ricavato da `aida-icon.png` togliendo anche la piastrella chiara (barra delle schede iOS) |
 | `aida-wordmark.png` | scritta "aida", sfondo del pannello reso trasparente |
 | `aida-icon-original.png`, `aida-wordmark-original.png` | ritagli grezzi con lo sfondo originale |
 | `reference-palette.png` | copia del riferimento completo |

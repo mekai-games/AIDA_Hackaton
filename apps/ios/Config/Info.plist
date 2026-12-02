@@ -2,6 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>AidaAPIBaseURL</key>
+	<string>$(AIDA_API_BASE_URL)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>FrauncesAida-Titolo.ttf</string>
+		<string>FrauncesAida-Frase.ttf</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Aida si collega al server di prova che gira su un computer della stessa rete.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
