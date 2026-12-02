@@ -21,16 +21,17 @@ final class AppSettings {
     var readAloud: Bool { didSet { d.set(readAloud, forKey: "readAloud") } }
     var lastSubjectId: String? { didSet { d.set(lastSubjectId, forKey: "lastSubjectId") } }
 
-    /// Indirizzo predefinito del server. Sul simulatore è il Mac stesso; su un iPhone reale
-    /// arriva dalla build (impostazione AIDA_API_BASE_URL), perché lì localhost è il telefono.
-    private static var defaultAPIBaseURL: String {
+    /// Indirizzo predefinito del server: quello della build se impostato (AIDA_API_BASE_URL, per esempio il Mac
+    /// nella rete locale), altrimenti il server pubblicato su Vercel (database condiviso su Supabase).
+    /// Per lo sviluppo locale: Profilo → Server → http://localhost:3000.
+    static var defaultAPIBaseURL: String {
         let fromBuild = (Bundle.main.object(forInfoDictionaryKey: "AidaAPIBaseURL") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return fromBuild.hasPrefix("http") ? fromBuild : "http://localhost:3000"
+        return fromBuild.hasPrefix("http") ? fromBuild : "https://aida-ruby.vercel.app"
     }
 
     private init() {
-        apiBaseURL = d.string(forKey: "apiBaseURL") ?? Self.defaultAPIBaseURL
+        apiBaseURL = d.string(forKey: "apiBaseURL") ?? AppSettings.defaultAPIBaseURL
         onboardingCompleted = d.bool(forKey: "onboardingCompleted")
         setupCompleted = d.bool(forKey: "setupCompleted")
         faceIDEnabled = d.bool(forKey: "faceIDEnabled")

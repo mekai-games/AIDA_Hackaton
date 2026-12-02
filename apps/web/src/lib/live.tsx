@@ -37,11 +37,14 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let es: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout>;
+    // Ultimo evento ricevuto: alla riconnessione il server rimanda quelli persi nel frattempo.
+    let lastId = 0;
     const open = () => {
-      es = new EventSource("/api/v1/events/stream");
+      es = new EventSource(lastId ? `/api/v1/events/stream?after=${lastId}` : "/api/v1/events/stream");
       es.addEventListener("ready", () => setConnected(true));
       es.addEventListener("event", (m) => {
         const e = JSON.parse((m as MessageEvent).data) as LiveEvent;
+        if (typeof e.id === "number" && e.id > lastId) lastId = e.id;
         setLast(e);
         listeners.current.forEach((fn) => fn(e));
       });
@@ -52,7 +55,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       es.onerror = () => {
         setConnected(false);
         es?.close();
-        retry = setTimeout(open, 2500);
+        retry = setTimeout(open, lastId ? 500 : 2500);
       };
     };
     open();

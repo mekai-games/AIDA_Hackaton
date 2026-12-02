@@ -2,13 +2,19 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { env } from "./env";
 
 /**
  * Accesso al database condiviso.
- * In locale: PostgreSQL incorporato (PGlite) salvato su disco, con le stesse migrazioni
- * pensate per Supabase (schemi, ruoli, Row Level Security).
+ *
+ * Il database è unico per tutto l'ecosistema (Control Center, API per web e iOS, motore agentico,
+ * integrazioni): ogni servizio legge e scrive lo stesso PostgreSQL, con gli stessi ruoli e la stessa
+ * Row Level Security. Gli eventi in tempo reale passano anch'essi dal database (NOTIFY sul canale
+ * `aida_events`), così un servizio separato li riceve senza condividere la memoria del processo.
+ *
+ * Due motori, stesse migrazioni (`supabase/migrations`):
+ *  - DATABASE_URL impostata → PostgreSQL remoto (Supabase), driver `pg`.
+ *  - DATABASE_URL assente   → PostgreSQL incorporato (PGlite) in `.data/pglite`, solo per lavorare offline.
  *
  * Tre contesti di esecuzione:
  *  - withUser(claims): ruolo `authenticated` + claim del token → RLS applicata alle letture.
@@ -22,7 +28,7 @@ export interface Q {
   all<T = Row>(sql: string, params?: unknown[]): Promise<T[]>;
   one<T = Row>(sql: string, params?: unknown[]): Promise<T | null>;
   exec(sql: string): Promise<void>;
-  /** Esegue una funzione dopo il commit della transazione (es. pubblicare eventi in tempo reale). */
+  /** Esegue una funzione dopo il commit della transazione. */
   afterCommit(fn: () => void): void;
 }
 
@@ -37,65 +43,172 @@ export interface Claims {
   agent?: string;
 }
 
-type State = { db: PGlite; ready: Promise<void> };
-const g = globalThis as unknown as { __aidaDb?: State };
-const txScope = new AsyncLocalStorage<boolean>();
+/** Canale NOTIFY degli eventi in tempo reale (vedi events.ts e bus.ts). */
+export const EVENTS_CHANNEL = "aida_events";
 
-function wrap(tx: Transaction, hooks: (() => void)[]): Q {
+interface Tx {
+  query<T>(sql: string, params?: unknown[]): Promise<T[]>;
+  exec(sql: string): Promise<void>;
+}
+
+interface Driver {
+  kind: "postgres" | "pglite";
+  transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** Sottoscrive un canale NOTIFY; restituisce la funzione per annullare. */
+  listen(channel: string, cb: (payload: string) => void): Promise<() => Promise<void>>;
+}
+
+// ───────────────────────────── PostgreSQL remoto (Supabase) ─────────────────────────────
+
+async function postgresDriver(url: string, listenUrl: string): Promise<Driver> {
+  const pg = (await import("pg")).default;
+  // Stessi tipi restituiti da PGlite: bigint → number, date → mezzanotte UTC.
+  pg.types.setTypeParser(20, (v: string) => Number(v));
+  pg.types.setTypeParser(1082, (v: string) => new Date(`${v}T00:00:00Z`));
+
+  const configFor = (raw: string) => {
+    const u = new URL(raw);
+    u.searchParams.delete("sslmode");
+    const local = ["localhost", "127.0.0.1", "::1"].includes(u.hostname);
+    return { connectionString: u.toString(), ssl: local ? undefined : { rejectUnauthorized: false } };
+  };
+  const config = configFor(url);
+  const listenConfig = configFor(listenUrl || url);
+  const pool = new pg.Pool({ ...config, max: env().database.poolSize, idleTimeoutMillis: 30_000 });
+  pool.on("error", (e) => console.error("[aida] pool", e.message));
+
   return {
-    async all<T>(sql: string, params: unknown[] = []) {
-      const r = await tx.query<T>(sql, params);
-      return r.rows;
+    kind: "postgres",
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        const out = await fn({
+          async query(sql, params = []) {
+            return (await client.query(sql, params)).rows;
+          },
+          async exec(sql) {
+            await client.query(sql);
+          },
+        });
+        await client.query("commit");
+        return out;
+      } catch (e) {
+        await client.query("rollback").catch(() => {});
+        throw e;
+      } finally {
+        client.release();
+      }
     },
-    async one<T>(sql: string, params: unknown[] = []) {
-      const r = await tx.query<T>(sql, params);
-      return (r.rows[0] as T) ?? null;
-    },
-    async exec(sql: string) {
-      await tx.exec(sql);
-    },
-    afterCommit(fn) {
-      hooks.push(fn);
+    async listen(channel, cb) {
+      // Connessione dedicata e persistente (serve una connessione di sessione, non il pooler a transazioni).
+      let client: InstanceType<typeof pg.Client> | null = null;
+      let stopped = false;
+      let delay = 1000;
+      const connect = async () => {
+        if (stopped) return;
+        const c = new pg.Client(listenConfig);
+        c.on("notification", (n) => {
+          if (n.channel === channel && n.payload) cb(n.payload);
+        });
+        c.on("error", (e) => {
+          console.error("[aida] listen", e.message);
+          c.end().catch(() => {});
+          if (client === c) client = null;
+          setTimeout(connect, delay);
+          delay = Math.min(delay * 2, 30_000);
+        });
+        try {
+          await c.connect();
+          await c.query(`listen ${channel}`);
+          client = c;
+          delay = 1000;
+        } catch (e) {
+          console.error("[aida] listen connect", (e as Error).message);
+          c.end().catch(() => {});
+          setTimeout(connect, delay);
+          delay = Math.min(delay * 2, 30_000);
+        }
+      };
+      await connect();
+      return async () => {
+        stopped = true;
+        await client?.end().catch(() => {});
+      };
     },
   };
 }
 
-async function migrate(db: PGlite) {
-  await db.exec(`create schema if not exists aida;
-    create table if not exists aida.schema_migrations (name text primary key, applied_at timestamptz not null default now());`);
-  const dir = env().migrationsDir;
-  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  const done = new Set((await db.query<{ name: string }>("select name from aida.schema_migrations")).rows.map((r) => r.name));
-  for (const f of files) {
-    if (done.has(f)) continue;
-    const sql = readFileSync(path.join(dir, f), "utf8");
-    await db.transaction(async (tx) => {
-      await tx.exec(sql);
-      await tx.query("insert into aida.schema_migrations(name) values ($1)", [f]);
-    });
-  }
-}
+// ───────────────────────────── PostgreSQL incorporato (PGlite) ─────────────────────────────
 
-function create(): State {
+async function pgliteDriver(): Promise<Driver> {
+  const { PGlite } = await import("@electric-sql/pglite");
   const dir = path.join(env().dataDir, "pglite");
   mkdirSync(dir, { recursive: true });
   const db = new PGlite(dir);
-  const ready = (async () => {
-    await db.waitReady;
-    await migrate(db);
-    const n = await db.query<{ n: number }>("select count(*)::int as n from public.citizens");
-    if ((n.rows[0]?.n ?? 0) === 0) {
-      const { seedDemo } = await import("./seed");
-      await seedDemo();
+  await db.waitReady;
+  return {
+    kind: "pglite",
+    transaction(fn) {
+      return db.transaction((tx) =>
+        fn({
+          async query(sql, params = []) {
+            return (await tx.query(sql, params)).rows as never;
+          },
+          async exec(sql) {
+            await tx.exec(sql);
+          },
+        }),
+      );
+    },
+    async listen(channel, cb) {
+      return db.listen(channel, cb);
+    },
+  };
+}
+
+// ───────────────────────────── Inizializzazione ─────────────────────────────
+
+type State = { driver: Promise<Driver>; ready: Promise<void> };
+const g = globalThis as unknown as { __aidaDb?: State };
+const txScope = new AsyncLocalStorage<boolean>();
+
+/** Chiave del lock consultivo che serializza migrazioni e seme tra più servizi avviati insieme. */
+const INIT_LOCK = 7410_2026;
+
+async function migrate(d: Driver) {
+  await d.transaction(async (tx) => {
+    await tx.query("select pg_advisory_xact_lock($1)", [INIT_LOCK]);
+    await tx.exec(`create schema if not exists aida;
+      create table if not exists aida.schema_migrations (name text primary key, applied_at timestamptz not null default now());`);
+    const dir = env().migrationsDir;
+    const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+    const done = new Set((await tx.query<{ name: string }>("select name from aida.schema_migrations")).map((r) => r.name));
+    for (const f of files) {
+      if (done.has(f)) continue;
+      await tx.exec(readFileSync(path.join(dir, f), "utf8"));
+      await tx.query("insert into aida.schema_migrations(name) values ($1)", [f]);
+      console.log(`[aida] migrazione applicata: ${f}`);
     }
+  });
+}
+
+function create(): State {
+  const url = env().database.url;
+  const driver = url ? postgresDriver(url, env().database.listenUrl) : pgliteDriver();
+  const ready = (async () => {
+    const d = await driver;
+    await migrate(d);
+    const { seedDemo } = await import("./seed");
+    await seedDemo(); // idempotente: popola solo un database vuoto
   })();
-  return { db, ready };
+  return { driver, ready };
 }
 
 /** Una volta per caricamento del modulo: le migrazioni nuove si applicano anche a un server già acceso. */
 let migrazioniControllate: Promise<void> | null = null;
 
-async function raw(): Promise<PGlite> {
+async function raw(): Promise<Driver> {
   if (!g.__aidaDb) g.__aidaDb = create();
   try {
     await g.__aidaDb.ready;
@@ -103,31 +216,37 @@ async function raw(): Promise<PGlite> {
     g.__aidaDb = undefined;
     throw e;
   }
-  const db = g.__aidaDb.db;
-  migrazioniControllate ??= migrate(db).catch((e) => {
+  const driver = await g.__aidaDb.driver;
+  migrazioniControllate ??= migrate(driver).catch((e) => {
     migrazioniControllate = null;
     throw e;
   });
   await migrazioniControllate;
-  return db;
+  return driver;
 }
 
 /** Usato solo durante l'inizializzazione (seed) quando il db non è ancora "pronto". */
-export async function rawUnsafe(): Promise<PGlite> {
+async function rawUnsafe(): Promise<Driver> {
   if (!g.__aidaDb) throw new Error("db non inizializzato");
-  await g.__aidaDb.db.waitReady;
-  return g.__aidaDb.db;
+  return g.__aidaDb.driver;
 }
 
-async function run<T>(db: PGlite, setup: string[], params: unknown[][], fn: (q: Q) => Promise<T>): Promise<T> {
+async function run<T>(d: Driver, setup: [string, unknown[]][], fn: (q: Q) => Promise<T>): Promise<T> {
   if (txScope.getStore()) {
     throw new Error("Transazione annidata non consentita: chiudi la transazione corrente prima di aprirne un'altra.");
   }
   const hooks: (() => void)[] = [];
   const result = await txScope.run(true, () =>
-    db.transaction(async (tx) => {
-      for (let i = 0; i < setup.length; i++) await tx.query(setup[i], params[i] ?? []);
-      return fn(wrap(tx, hooks));
+    d.transaction(async (tx) => {
+      for (const [sql, params] of setup) await tx.query(sql, params);
+      return fn({
+        all: (sql, params) => tx.query(sql, params),
+        async one<R>(sql: string, params?: unknown[]) {
+          return ((await tx.query<R>(sql, params))[0] as R) ?? null;
+        },
+        exec: (sql) => tx.exec(sql),
+        afterCommit: (h) => void hooks.push(h),
+      });
     }),
   );
   for (const h of hooks) {
@@ -141,32 +260,44 @@ async function run<T>(db: PGlite, setup: string[], params: unknown[][], fn: (q: 
 }
 
 export async function withUser<T>(claims: Claims, fn: (q: Q) => Promise<T>): Promise<T> {
-  const db = await raw();
-  return run(db, ["set local role authenticated", "select set_config('request.jwt.claims', $1, true)"], [[], [JSON.stringify(claims)]], fn);
+  return run(await raw(), [["set local role authenticated", []], ["select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]]], fn);
 }
 
 export async function withAgent<T>(agent: string, fn: (q: Q) => Promise<T>, onBehalf?: Claims): Promise<T> {
-  const db = await raw();
   const claims = { sub: onBehalf?.sub ?? "00000000-0000-0000-0000-000000000000", app_role: "ai_service", agent, on_behalf: onBehalf?.sub ?? null };
-  return run(db, ["set local role aida_agent", "select set_config('request.jwt.claims', $1, true)"], [[], [JSON.stringify(claims)]], fn);
+  return run(await raw(), [["set local role aida_agent", []], ["select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]]], fn);
 }
 
 export async function withSystem<T>(fn: (q: Q) => Promise<T>): Promise<T> {
-  const db = await raw();
-  return run(db, [], [], fn);
+  return run(await raw(), [], fn);
 }
 
 /** Variante per il seed: il database è aperto ma non ancora marcato come pronto. */
 export async function withSystemDuringInit<T>(fn: (q: Q) => Promise<T>): Promise<T> {
-  const db = await rawUnsafe();
-  return run(db, [], [], fn);
+  return run(await rawUnsafe(), [], fn);
 }
 
+/** Sottoscrive gli eventi in tempo reale pubblicati da qualunque servizio collegato al database. */
+export async function listenEvents(cb: (payload: string) => void) {
+  return (await raw()).listen(EVENTS_CHANNEL, cb);
+}
+
+export async function databaseKind() {
+  return (await raw()).kind;
+}
+
+/**
+ * Ripristina i dati sintetici: svuota le tabelle applicative (lo schema e le migrazioni restano)
+ * e ripopola. Non elimina schemi: su Supabase lo schema `public` porta privilegi e impostazioni della piattaforma.
+ */
 export async function resetDatabase(): Promise<void> {
-  const db = await raw();
-  await db.exec(`drop schema public cascade; drop schema clinical cascade; drop schema aida cascade; create schema public;
-    grant usage on schema public to public;`);
-  await migrate(db);
+  await withSystem(async (q) => {
+    await q.all("select pg_advisory_xact_lock($1)", [INIT_LOCK]);
+    const tables = await q.all<{ t: string }>(
+      `select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname in ('public', 'clinical')`,
+    );
+    if (tables.length) await q.exec(`truncate ${tables.map((r) => r.t).join(", ")} restart identity cascade`);
+  });
   const { seedDemo } = await import("./seed");
   await seedDemo();
 }

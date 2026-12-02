@@ -2,8 +2,8 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { AgentKey } from "./agents/registry";
-import { publishEvent, publishPulse } from "./bus";
-import { type Q, withSystem } from "./db";
+import { type AgentPulse, type BusEvent, encodeSignal } from "./bus";
+import { EVENTS_CHANNEL, type Q, withSystem } from "./db";
 import { GuardianBlock } from "./errors";
 
 /** Contesto asincrono vuoto, preso al caricamento del modulo: fuori da qualunque transazione in corso. */
@@ -42,6 +42,14 @@ export interface EmitInput {
   origin?: "real" | "synthetic" | "simulated";
 }
 
+/**
+ * Pubblica un segnale in tempo reale sul database. NOTIFY è transazionale: PostgreSQL lo consegna
+ * a tutti i servizi in ascolto solo dopo il commit, e lo scarta se la transazione viene annullata.
+ */
+async function notify(q: Q, s: { k: "event"; e: BusEvent } | { k: "pulse"; p: AgentPulse }) {
+  await q.all("select pg_notify($1, $2)", [EVENTS_CHANNEL, encodeSignal(s)]);
+}
+
 /** Registra un evento di sistema (registro persistente) e lo pubblica in tempo reale dopo il commit. */
 export async function emit(q: Q, e: EmitInput) {
   const row = await q.one<{ id: number; created_at: string }>(
@@ -62,23 +70,22 @@ export async function emit(q: Q, e: EmitInput) {
       e.origin ?? "real",
     ],
   );
-  q.afterCommit(() =>
-    publishEvent({
-      id: Number(row!.id),
-      type: e.type,
-      summary: e.summary,
-      agents: e.agents ?? [],
-      origin: e.origin ?? "real",
-      actorKind: e.actorKind ?? "agent",
-      citizenId: e.citizenId ?? null,
-      invitationId: e.invitationId ?? null,
-      organizationId: e.organizationId ?? null,
-      associationId: e.associationId ?? null,
-      correlationId: e.correlationId ?? null,
-      payload: e.payload ?? {},
-      createdAt: new Date(row!.created_at).toISOString(),
-    }),
-  );
+  const ev: BusEvent = {
+    id: Number(row!.id),
+    type: e.type,
+    summary: e.summary,
+    agents: e.agents ?? [],
+    origin: e.origin ?? "real",
+    actorKind: e.actorKind ?? "agent",
+    citizenId: e.citizenId ?? null,
+    invitationId: e.invitationId ?? null,
+    organizationId: e.organizationId ?? null,
+    associationId: e.associationId ?? null,
+    correlationId: e.correlationId ?? null,
+    payload: e.payload ?? {},
+    createdAt: new Date(row!.created_at).toISOString(),
+  };
+  await notify(q, { k: "event", e: ev });
   return Number(row!.id);
 }
 
@@ -99,7 +106,7 @@ export async function track<T>(
     [agent, opts.correlationId ?? null, kind, JSON.stringify(input)],
   );
   const at = new Date().toISOString();
-  q.afterCommit(() => publishPulse({ kind: "agent", agent, status: "working", task: kind, from: opts.from ?? "orchestrator", correlationId: opts.correlationId, at }));
+  await notify(q, { k: "pulse", p: { kind: "agent", agent, status: "working", task: kind, from: opts.from ?? "orchestrator", correlationId: opts.correlationId, at } });
   try {
     const out = await fn();
     await q.all("update agent_tasks set status='done', output=$2, finished_at=now() where id=$1", [task!.id, JSON.stringify(summarize(out))]);
@@ -120,7 +127,7 @@ export async function track<T>(
       );
     }
     if (!blocked) await q.all("update agents set error_count = error_count + 1, last_activity_at = now(), last_activity = $2 where key = $1", [agent, `errore: ${kind}`]);
-    q.afterCommit(() => publishPulse({ kind: "agent", agent, status: "error", task: kind, from: opts.from, correlationId: opts.correlationId, at: new Date().toISOString() }));
+    await notify(q, { k: "pulse", p: { kind: "agent", agent, status: "error", task: kind, from: opts.from, correlationId: opts.correlationId, at: new Date().toISOString() } });
     throw err;
   }
 }

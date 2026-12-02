@@ -45,6 +45,10 @@ let secretCache: Uint8Array | null = null;
 function secret(): Uint8Array {
   if (secretCache) return secretCache;
   let s = env().jwtSecret;
+  if (!s && process.env.VERCEL) {
+    // Su Vercel il filesystem non è scrivibile e ogni istanza genererebbe un segreto diverso.
+    throw new Error("AIDA_JWT_SECRET mancante: impostala nelle variabili d'ambiente del progetto.");
+  }
   if (!s) {
     const file = path.join(env().dataDir, "jwt-secret");
     if (existsSync(file)) s = readFileSync(file, "utf8").trim();

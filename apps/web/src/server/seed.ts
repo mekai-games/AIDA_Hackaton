@@ -94,6 +94,10 @@ const fakePhone = (r: Rng, mobile: boolean) => `+39 000 ${mobile ? "3" : "0"}${r
 
 export async function seedDemo() {
   await withSystemDuringInit(async (q) => {
+    // Più servizi possono avviarsi insieme sullo stesso database: uno solo popola, gli altri trovano i dati.
+    await q.all("select pg_advisory_xact_lock($1)", [7410_2027]);
+    const existing = await q.one<{ n: number }>("select count(*)::int as n from public.citizens");
+    if ((existing?.n ?? 0) > 0) return;
     const r = prng(20261202);
     const now = new Date();
     const today = startOfRomeDay(now);
