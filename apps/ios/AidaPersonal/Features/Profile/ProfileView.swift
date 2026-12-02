@@ -118,6 +118,12 @@ struct ProfileView: View {
 
                 // 6 · Sicurezza e assistenza
                 Section {
+                    NavigationLink { AssociationView(pushed: true) } label: {
+                        Label("Associazione e richieste di aiuto", systemImage: "person.2")
+                    }
+                } header: { Text("Associazione") } footer: { Text("Volontari che accompagnano agli appuntamenti. Scegli tu cosa condividere.") }
+
+                Section {
                     Toggle("Blocca con \(lock.biometryName)", isOn: $settings.faceIDEnabled)
                         .disabled(!lock.isAvailable)
                         .onChange(of: settings.faceIDEnabled) { _, on in
@@ -151,6 +157,7 @@ struct ProfileView: View {
         .navigationTitle("Profilo")
         .confirmationToast($model.toast)
         .sheet(isPresented: $showPrivacy) { PrivacyNoticeView() }
+        .navigationDestination(isPresented: Binding(get: { router.apriAssociazione }, set: { router.apriAssociazione = $0 })) { AssociationView(pushed: true) }
         .task(id: sync.reloadToken) { await model.load() }
         .refreshable { await model.load() }
     }

@@ -250,18 +250,6 @@ struct AssociationService: Codable, Identifiable, Hashable {
     var id: String { key }
 }
 
-struct AssociationActivity: Codable, Identifiable, Hashable {
-    let id: String
-    let title: String
-    let description: String
-    let kind: String
-    let startsAt: String
-    let dateLabel: String
-    let location: String
-    let capacity: Int?
-    let joined: Bool
-}
-
 struct AssociationPost: Codable, Identifiable, Hashable {
     let id: String
     let title: String
@@ -282,7 +270,7 @@ struct AssociationProfile: Codable, Hashable {
     let address: String?
     let hours: String?
     let services: [AssociationService]?
-    let activities: [AssociationActivity]?
+    let events: [PreventionEvent]?
     let posts: [AssociationPost]?
     let officialResources: [OfficialResource]?
 }
@@ -474,6 +462,7 @@ enum AssistantBlock: Codable, Hashable {
     case done(String)
     case support(SupportSummary)
     case suggestions([String])
+    case events([PreventionEvent])
     case unknown(String)
 
     private enum K: String, CodingKey {
@@ -509,6 +498,8 @@ enum AssistantBlock: Codable, Hashable {
             if let r = try? c.decode(SupportSummary.self, forKey: .request) { self = .support(r) } else { self = .unknown(type) }
         case "suggestions":
             self = .suggestions((try? c.decode([String].self, forKey: .items)) ?? [])
+        case "events":
+            self = .events((try? c.decode([PreventionEvent].self, forKey: .items)) ?? [])
         default:
             self = .unknown(type)
         }
@@ -573,3 +564,55 @@ extension String {
     /// Maiuscola solo sulla prima lettera ("mercoledì 9 dicembre" → "Mercoledì 9 dicembre").
     var capFirst: String { prefix(1).uppercased() + dropFirst() }
 }
+
+// MARK: - Eventi di prevenzione
+// Un evento è ciò che si offre (data, luogo, posti), da qualunque organizzatore: ASL, associazioni, altri enti.
+
+struct PreventionEvent: Codable, Identifiable, Hashable {
+    struct Organizer: Codable, Hashable { let id: String; let name: String; let kind: String; let associationId: String? }
+    struct Place: Codable, Hashable { let name: String; let address: String?; let lat: Double?; let lng: Double?; let siteId: String? }
+    struct Availability: Codable, Hashable { let available: Bool; let freeSlots: Int?; let registered: Int?; let capacity: Int?; let label: String }
+    struct Mine: Codable, Hashable { let registered: Bool; let appointmentId: String? }
+    let id: String
+    let title: String
+    let description: String
+    let audience: String?
+    let topic: String
+    let topicLabel: String
+    let kind: String
+    let kindLabel: String
+    /// "posto" (si prenota un orario), "iscrizione" (si conferma la partecipazione), "libero" (ci si presenta).
+    let participation: String
+    let status: String
+    let startsAt: String
+    let endsAt: String
+    let dateLabel: String
+    let organizer: Organizer
+    let campaignId: String?
+    let place: Place
+    let availability: Availability
+    let me: Mine
+}
+
+struct PreventionEventTopic: Codable, Hashable, Identifiable { let key: String; let label: String; let count: Int; var id: String { key } }
+
+struct PreventionEventList: Codable { let items: [PreventionEvent]; let topics: [PreventionEventTopic] }
+
+struct EventSlotDay: Codable, Hashable, Identifiable { let day: String; let label: String; let free: Int; var id: String { day } }
+
+struct PreventionEventDetail: Codable {
+    let days: [EventSlotDay]
+    let event: PreventionEvent
+    init(from decoder: Decoder) throws {
+        event = try PreventionEvent(from: decoder)
+        let c = try decoder.container(keyedBy: K.self)
+        days = (try? c.decode([EventSlotDay].self, forKey: .days)) ?? []
+    }
+    func encode(to encoder: Encoder) throws { try event.encode(to: encoder) }
+    private enum K: String, CodingKey { case days }
+}
+
+struct EventSlot: Codable, Hashable, Identifiable { let slotId: String; let startsAt: String; let label: String; var id: String { slotId } }
+struct EventSlotList: Codable { let items: [EventSlot] }
+struct BookingResponse: Codable { let appointment: Appointment; let moved: Bool }
+struct RegistrationResponse: Codable { let eventId: String; let registered: Bool }

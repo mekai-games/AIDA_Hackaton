@@ -57,8 +57,22 @@ struct AidaPersonalApp: App {
 @MainActor
 @Observable
 final class AppRouter {
-    enum TabKey: Hashable { case today, pathway, aida, association, profile }
+    enum TabKey: Hashable { case today, pathway, aida, events, profile }
     var tab: TabKey = .today
+    /// Apre la pagina dell'associazione dentro il Profilo (da Oggi o dall'assistente).
+    var apriAssociazione = false
+    /// Apre un evento nella scheda Eventi (da Oggi o dall'assistente).
+    var eventoDaAprire: PreventionEvent?
+
+    func mostraAssociazione() {
+        tab = .profile
+        apriAssociazione = true
+    }
+
+    func mostraEvento(_ e: PreventionEvent) {
+        eventoDaAprire = e
+        tab = .events
+    }
     var pendingQuestion: String?
     /// Aida ha qualcosa da dire (nuovo aggiornamento): punto menta sulla scheda centrale.
     var aidaHaNovita = false

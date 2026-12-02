@@ -30,6 +30,28 @@ enum CalendarService {
             return .failed(error.localizedDescription)
         }
     }
+
+    /// Evento di prevenzione (accesso libero o iscrizione): nel calendario con il luogo e un promemoria il giorno prima.
+    static func add(_ e: PreventionEvent) async -> Outcome {
+        let store = EKEventStore()
+        do {
+            let granted = try await store.requestWriteOnlyAccessToEvents()
+            guard granted else { return .denied }
+            guard let start = AidaDate.parse(e.startsAt), let end = AidaDate.parse(e.endsAt) else { return .failed("data non valida") }
+            let ev = EKEvent(eventStore: store)
+            ev.title = e.title
+            ev.location = [e.place.name, e.place.address].compactMap { $0 }.joined(separator: ", ")
+            ev.notes = "\(e.kindLabel) · \(e.organizer.name)\n\(e.description)"
+            ev.startDate = start
+            ev.endDate = end
+            ev.addAlarm(EKAlarm(relativeOffset: -24 * 3600))
+            ev.calendar = store.defaultCalendarForNewEvents
+            try store.save(ev, span: .thisEvent)
+            return .added
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
 }
 
 // MARK: - Indicazioni stradali e contatti

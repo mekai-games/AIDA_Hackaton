@@ -490,6 +490,7 @@ struct AssistantView: View {
 // MARK: - La risposta di Aida: testo grande e schede
 
 struct RispostaAida: View {
+    @Environment(AppRouter.self) private var eventsRouter
     let message: AssistantMessage
     let model: AssistantModel
     var onSlot: (SlotOption, String) -> Void
@@ -624,6 +625,23 @@ struct RispostaAida: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .foglio(raggio: AidaRadius.xl)
 
+        case .events(let items):
+            // Eventi di prevenzione: si aprono nella scheda Eventi, dove si prenota o ci si iscrive.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, e in
+                    if i > 0 { Linea() }
+                    RigaPersona(titolo: e.title, sottotitolo: "\(e.whenShort) · \(e.place.name) · \(e.availability.label)") {
+                        SimboloTondo(simbolo: e.symbol, size: 44)
+                    } onTap: {
+                        eventsRouter.mostraEvento(e)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foglio(raggio: AidaRadius.xl)
+
         case .suggestions, .unknown:
             EmptyView()
         }
@@ -697,7 +715,7 @@ struct PersoneSheet: View {
                             RigaPersona(titolo: referente, sottotitolo: [a.referent?.role, a.name].compactMap { $0 }.joined(separator: " · "), azione: a.phone == nil ? nil : "Chiama") {
                                 Avatar(name: referente, size: 52)
                             } onTap: {
-                                if a.phone != nil { Directions.call(a.phone) } else { dismiss(); router.tab = .association }
+                                if a.phone != nil { Directions.call(a.phone) } else { dismiss(); router.mostraAssociazione() }
                             }
                             Linea()
                         }
