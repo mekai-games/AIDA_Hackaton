@@ -199,7 +199,8 @@ export async function rescheduleAppointment(q: Q, apptId: string, slotId: string
     if (!taken.length) throw conflict("Questo posto è appena stato occupato. Scegli un'altra data.");
     if (a.slot_id) await q.all("update slots set status='free' where id=$1", [a.slot_id]);
     await q.all(
-      `update appointments set slot_id=$2, site_id=$3, starts_at=$4, status='rescheduled', rescheduled_from=$5, confirmed_at=now(), confirmed_via=$6, reminder_sent_at=null, updated_at=now() where id=$1`,
+      `update appointments set slot_id=$2, site_id=$3, starts_at=$4, status='rescheduled', rescheduled_from=$5, confirmed_at=now(), confirmed_via=$6, reminder_sent_at=null,
+         organization_id=(select organization_id from sites where id=$3), updated_at=now() where id=$1`,
       [a.id, slot.id, slot.site_id, slot.starts_at, a.starts_at, via],
     );
     if (a.invitation_id) await q.all("update invitations set status='spostato', updated_at=now() where id=$1", [a.invitation_id]);
@@ -233,6 +234,8 @@ export async function rescheduleAppointment(q: Q, apptId: string, slotId: string
  */
 export async function bookSlot(q: Q, citizenId: string, slotId: string, via: Via, actor: Actor, opts: { from?: AgentKey; correlationId?: string | null } = {}) {
   return track(q, "scheduling", "prenota", { slotId, via }, async () => {
+    // Una prenotazione alla volta per persona: due richieste simultanee non creano due appuntamenti.
+    await q.all("select id from citizens where id = $1 for update", [citizenId]);
     const slot = await q.one<{ id: string; program: string; status: string; starts_at: string; site_id: string; duration_min: number; name: string; address: string; organization_id: string }>(
       "select sl.id, sl.program, sl.status, sl.starts_at, sl.site_id, sl.duration_min, s.name, s.address, s.organization_id from slots sl join sites s on s.id = sl.site_id where sl.id = $1",
       [slotId],

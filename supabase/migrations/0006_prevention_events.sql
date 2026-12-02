@@ -77,11 +77,9 @@ from (values
 where e.place_name = v.place
   and exists (select 1 from public.association_activities a where a.id = e.id and a.published);
 
+-- Nessun consenso presunto: i membri restano visibili solo tramite gli ambiti che hanno già scelto («contatti»).
 insert into public.event_registrations (event_id, citizen_id, share_contact, created_at)
-select p.activity_id, p.citizen_id,
-       exists (select 1 from public.association_memberships m join public.association_activities a on a.association_id = m.association_id
-               where a.id = p.activity_id and m.citizen_id = p.citizen_id and m.status = 'active'),
-       p.created_at
+select p.activity_id, p.citizen_id, false, p.created_at
 from public.activity_participations p;
 
 -- ───────────── Un evento per (sede, programma) con i posti di screening ─────────────

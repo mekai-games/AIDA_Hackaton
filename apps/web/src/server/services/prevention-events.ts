@@ -2,7 +2,9 @@ import "server-only";
 import { claimsFor, type SessionUser } from "../auth";
 import { withAgent, withUser } from "../db";
 import { badRequest, conflict, forbidden, notFound } from "../errors";
-import { emit, track } from "../events";
+import type { Q } from "../db";
+import { audit, emit, notifyCitizen, track } from "../events";
+import { syncScreeningPathway } from "./pathway";
 import { bookSlot } from "./scheduling";
 import { getAppointment } from "./personal";
 import { dayLong, romeDate, timeShort, whenLong } from "../util";
@@ -113,7 +115,8 @@ async function loadEvents(user: SessionUser, where: string, params: unknown[], s
 
 export async function listPreventionEvents(user: SessionUser, f: { topic?: string | null; includeAll?: boolean; subject?: Subject | null }) {
   const all = await loadEvents(user, f.includeAll ? "" : "where e.status = 'published' and e.ends_at > now()", [], f.subject);
-  const pool = f.includeAll ? all : all.filter((e) => e.availability.available);
+  // Chi è già iscritto o ha un appuntamento ritrova l'evento anche quando è pieno (per vederlo o annullare).
+  const pool = f.includeAll ? all : all.filter((e) => e.availability.available || e.me.registered || e.me.appointmentId != null);
   const topics = TOPICS.map((key) => ({ key, label: TOPIC_LABEL[key], count: pool.filter((e) => e.topic === key).length })).filter((t) => t.count > 0);
   const items = f.topic ? pool.filter((e) => e.topic === f.topic) : pool;
   if (f.includeAll) {
@@ -318,7 +321,7 @@ async function ownEvent(user: SessionUser, id: string) {
 export async function updatePreventionEvent(user: SessionUser, id: string, patch: Partial<EventInputT> & { status?: string }) {
   const { ev, org } = await ownEvent(user, id);
   if (ev.status === "cancelled") throw conflict("Un evento annullato non si modifica.");
-  const fields = Object.keys(patch).filter((k) => k !== "status");
+  const fields = Object.entries(patch).filter(([k, v]) => k !== "status" && v !== undefined).map(([k]) => k);
   let place: { name: string; address: string | null; lat: number | null; lng: number | null } | null = null;
   if (fields.length) {
     if (ev.participation === "posto" && patch.participation && patch.participation !== "posto") throw badRequest("L'iter di un evento con posti non si cambia.");
@@ -354,6 +357,7 @@ export async function updatePreventionEvent(user: SessionUser, id: string, patch
   await withAgent("community", (q) =>
     track(q, "community", "aggiorna_evento", { id, status: status ?? null }, async () => {
       if (status && status !== ev.status) await q.all("update prevention_events set status = $2, updated_at = now() where id = $1", [id, status]);
+      if (status === "cancelled") await cancelSideEffects(q, id, ev.title, user.id, org.staff ? "operator" : "association");
       const type = status === "published" && ev.status !== "published" ? "prevention_event.published" : status === "cancelled" ? "prevention_event.cancelled" : "prevention_event.updated";
       const verb = type === "prevention_event.published" ? "Pubblicato" : type === "prevention_event.cancelled" ? "Annullato" : "Aggiornato";
       await emit(q, {
@@ -369,6 +373,31 @@ export async function updatePreventionEvent(user: SessionUser, id: string, patch
     }),
   );
   return { id, status: status ?? ev.status };
+}
+
+/**
+ * Annullamento di un evento: gli appuntamenti presi sui suoi posti vengono annullati (l'invito torna «da riprogrammare»),
+ * i posti liberi spariscono, e chi era iscritto riceve una notifica. Nessuno resta con un impegno che non esiste più.
+ */
+async function cancelSideEffects(q: Q, eventId: string, title: string, actorId: string, actorKind: "operator" | "association") {
+  const appts = await q.all<{ id: string; citizen_id: string; invitation_id: string | null; organization_id: string; starts_at: Date }>(
+    `select a.id, a.citizen_id, a.invitation_id, a.organization_id, a.starts_at from appointments a join slots s on s.id = a.slot_id
+     where s.event_id = $1 and a.status not in ('cancelled', 'completed')`,
+    [eventId],
+  );
+  for (const a of appts) {
+    await q.all("update appointments set status = 'cancelled', slot_id = null, updated_at = now() where id = $1", [a.id]);
+    if (a.invitation_id) await q.all("update invitations set status = 'raggiunta', updated_at = now() where id = $1", [a.invitation_id]);
+    await audit(q, { entity: "appointment", entityId: a.id, action: "disdetta", field: "status", before: "confirmed", after: "cancelled", actorKind, actorId, organizationId: a.organization_id, reason: "Evento annullato dall'organizzatore" });
+    await notifyCitizen(q, a.citizen_id, { kind: "appuntamento_modificato", title: "Appuntamento annullato", body: `«${title}» è stato annullato dall'organizzatore. Cerca un'altra data negli Eventi.`, refType: "appointment", refId: a.id });
+    await syncScreeningPathway(q, a.citizen_id);
+  }
+  await q.all("delete from slots where event_id = $1 and status = 'free'", [eventId]);
+  await q.all("update slots set status = 'taken' where event_id = $1", [eventId]);
+  const regs = await q.all<{ citizen_id: string }>("select citizen_id from event_registrations where event_id = $1 and status = 'attiva'", [eventId]);
+  for (const r of regs) {
+    await notifyCitizen(q, r.citizen_id, { kind: "associazione", title: "Evento annullato", body: `«${title}» è stato annullato dall'organizzatore.` });
+  }
 }
 
 /** Genera i posti di un evento con posti dell'ente: per ogni giorno, fasce da `from` a `to` di `durationMin` minuti. */

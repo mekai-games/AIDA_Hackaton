@@ -1,6 +1,7 @@
 "use client";
-import { CalendarPlus, Loader2 } from "lucide-react";
+import { CalendarPlus, Loader2, MapPin } from "lucide-react";
 import { motion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { passo } from "@/components/aida/motion";
 import { Button } from "@/components/ui/Button";
@@ -9,9 +10,12 @@ import { cn } from "@/lib/utils";
 import { type EventoCC, STATO_EVENTO } from "./eventi";
 import { campo } from "./EventoForm";
 
+const EventiMappa = dynamic(() => import("./EventiMappa"), { ssr: false, loading: () => <div className="h-[220px] rounded-sheet bg-sunken" /> });
+
 /** Elenco eventi del Control Center: gli eventi altrui in sola lettura, i propri con pubblica/annulla/genera posti. */
 export function EventiElenco({ items, ownOrg, staff, onChanged, evidenza }: { items: EventoCC[]; ownOrg: string | null; staff: boolean; onChanged: () => void; evidenza?: string[] | null }) {
   const [aperto, setAperto] = useState<string | null>(null);
+  const [colloca, setColloca] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const stato = async (id: string, status: "published" | "cancelled") => {
@@ -50,11 +54,20 @@ export function EventiElenco({ items, ownOrg, staff, onChanged, evidenza }: { it
               {mio && e.status !== "cancelled" && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {e.status === "draft" && <Button size="sm" disabled={busy === e.id} onClick={() => void stato(e.id, "published")}>{busy === e.id && <Loader2 className="animate-spin" />}Pubblica</Button>}
+                  {e.place.lat == null && <Button size="sm" variant="ghost" onClick={() => setColloca(colloca === e.id ? null : e.id)}><MapPin />Colloca sulla mappa</Button>}
                   {staff && e.participation === "posto" && <Button size="sm" variant="ghost" onClick={() => setAperto(aperto === e.id ? null : e.id)}><CalendarPlus />Genera posti</Button>}
-                  <Button size="sm" variant="ghost" disabled={busy === e.id} onClick={() => { if (window.confirm(`Annullare «${e.title}»? Chi si era iscritto lo vedrà come annullato.`)) void stato(e.id, "cancelled"); }}>Annulla evento</Button>
+                  <Button size="sm" variant="ghost" disabled={busy === e.id} onClick={() => { if (window.confirm(`Annullare «${e.title}»? Gli appuntamenti presi su questo evento vengono annullati e chi si era iscritto riceve una notifica.`)) void stato(e.id, "cancelled"); }}>Annulla evento</Button>
                 </div>
               )}
               {aperto === e.id && <GeneraPosti evento={e} onDone={() => { setAperto(null); onChanged(); }} />}
+              {colloca === e.id && (
+                <div className="mt-4 max-w-xl">
+                  <p className="mb-2 text-[12.5px] text-ink-3">Tocca la mappa nel punto in cui si svolge l&apos;evento.</p>
+                  <EventiMappa items={[]} className="h-[220px]" onPick={(lat, lng) => {
+                    void api(`/prevention-events/${e.id}`, { method: "PATCH", json: { lat, lng } }).then(() => { setColloca(null); onChanged(); }).catch((x) => setErr((x as Error).message));
+                  }} />
+                </div>
+              )}
             </motion.li>
           );
         })}

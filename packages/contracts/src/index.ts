@@ -145,6 +145,8 @@ export const EventInput = z.object({
   capacity: z.number().int().positive().nullable().optional(),
   campaignId: z.string().uuid().nullable().optional(),
 });
+/** Modifica parziale: nessun valore predefinito, così un cambio di stato non tocca gli altri campi. */
+export const EventPatch = EventInput.extend({ description: z.string().max(2000).optional() }).partial().extend({ status: EventStatus.optional() });
 
 // ───────────── Assistente (Care Navigator) ─────────────
 export const Block = z.discriminatedUnion("type", [

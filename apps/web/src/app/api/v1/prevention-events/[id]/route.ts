@@ -1,4 +1,4 @@
-import { EventInput, EventStatus } from "@aida/contracts";
+import { EventPatch } from "@aida/contracts";
 import { z } from "zod";
 import { body, OPERATORS, PERSONAL, route } from "@/server/http";
 import { getPreventionEvent, updatePreventionEvent } from "@/server/services/prevention-events";
@@ -13,6 +13,6 @@ export const GET = route("any", async (ctx) => {
 /** Modifica, pubblicazione o annullamento di un evento (solo l'organizzatore). */
 export const PATCH = route(OPERATORS, async (ctx) => {
   const id = z.string().uuid().parse(ctx.params.id);
-  const patch = await body(ctx.req, EventInput.partial().extend({ status: EventStatus.optional() }));
+  const patch = await body(ctx.req, EventPatch);
   return updatePreventionEvent(ctx.user, id, patch);
 });
