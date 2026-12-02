@@ -1,6 +1,6 @@
 # 1 · Analisi dello stato attuale
 
-Ispezione del 1 dicembre 2026 sulle schermate reali: sito a 1440 px (10 sezioni), gestionale (11 pagine, tema chiaro e scuro), app iOS (11 schermate dal simulatore), pagine dei link SMS.
+Ispezione sulle schermate reali: sito a 1440 px (10 sezioni), gestionale (11 pagine, tema chiaro e scuro), app iOS (11 schermate dal simulatore), pagine dei link SMS.
 
 ## Il problema di fondo
 

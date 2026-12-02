@@ -1,9 +1,9 @@
-# Aida — Cura Connessa
+# Aida
 
 **La prevenzione che fa il primo passo.**
 Prototipo di un ecosistema che raggiunge le persone invitate ai programmi di prevenzione sul canale che hanno già (telefono fisso compreso), le accompagna fino all'appuntamento e collega enti sanitari, cittadini e associazioni in un unico stato condiviso.
 
-> Prototipo dimostrativo per Beautiful Hack 2026 · Challenge "Cura Connessa". **Solo dati sintetici**, nessun dato sanitario reale. Chiamate e SMS **simulati**. Nessuna conformità normativa dichiarata. Licenza non commerciale (PolyForm Noncommercial 1.0.0).
+> Prototipo dimostrativo. **Solo dati sintetici**, nessun dato sanitario reale. Chiamate e SMS **simulati**. Nessuna conformità normativa dichiarata. Licenza non commerciale (PolyForm Noncommercial 1.0.0).
 
 ## Cosa c'è
 
@@ -132,4 +132,4 @@ Nessuna diagnosi, interpretazione di referti o sintomi, valutazione del rischio 
 
 ## Fonti
 
-Dati della challenge: adesione 2025 allo screening mammografico 58% e cervicale 44% (Osservatorio Nazionale Screening). Base di conoscenza dell'assistente: bozza dal documento di progetto basata su Ministero della Salute, Osservatorio Nazionale Screening e ISS/EpiCentro, **da verificare riga per riga sulle pagine ufficiali** prima di qualsiasi uso reale (`apps/web/src/server/agents/knowledge.ts`).
+Dati di riferimento: adesione 2025 allo screening mammografico 58% e cervicale 44% (Osservatorio Nazionale Screening). Base di conoscenza dell'assistente: bozza dal documento di progetto basata su Ministero della Salute, Osservatorio Nazionale Screening e ISS/EpiCentro, **da verificare riga per riga sulle pagine ufficiali** prima di qualsiasi uso reale (`apps/web/src/server/agents/knowledge.ts`).

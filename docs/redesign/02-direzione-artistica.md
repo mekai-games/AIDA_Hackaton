@@ -2,7 +2,7 @@
 
 ## L'idea
 
-Il problema della challenge è una linea che si interrompe: l'invito parte e non arriva alla persona. Aida esiste per completare quella linea.
+Il problema di partenza è una linea che si interrompe: l'invito parte e non arriva alla persona. Aida esiste per completare quella linea.
 
 Tutto il prodotto si costruisce su un solo segno grafico: **il filo**, una linea morbida che collega un ente a una persona. Il filo ha una grammatica che vale su sito, gestionale e app:
 
