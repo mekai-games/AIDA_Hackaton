@@ -225,3 +225,29 @@ test("iscrizione: si iscrive e annulla, il conteggio torna", async (t) => {
   assert.equal(fine.availability.registered, base);
   assert.equal(fine.me.registered, false);
 });
+
+test("associazione: iscritti senza consenso solo contati", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const titolo = "Come funziona lo screening: incontro informativo";
+  const list = PreventionEventList.parse((await call("/prevention-events", { token: tok.luca })).data);
+  const ev = list.items.find((e) => e.title === titolo)!;
+  if (ev.me.registered) await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, method: "DELETE" });
+  type DashEvent = { id: string; registered: number; contacts: { name: string; phone: string | null }[] };
+  const prima = ((await call("/associations/dashboard", { token: tok.associazione })).data.events as DashEvent[]).find((e) => e.id === ev.id)!;
+  assert.equal((await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, body: { shareContact: false } })).status, 200);
+  const dopo = ((await call("/associations/dashboard", { token: tok.associazione })).data.events as DashEvent[]).find((e) => e.id === ev.id)!;
+  assert.equal(dopo.registered, prima.registered + 1);
+  assert.ok(!dopo.contacts.some((c) => c.name.startsWith("Luca")), "il nome di Luca non deve arrivare all'associazione");
+  assert.ok(dopo.contacts.some((c) => c.name.startsWith("Giulia")), "Giulia ha condiviso il contatto");
+  await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, method: "DELETE" });
+});
+
+test("assistente: mostra gli eventi del tema richiesto", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const r = (await call("/assistant/messages", { token: tok.luca, body: { message: "Ci sono eventi di mammografia in programma?" } })).data;
+  AssistantReply.parse(r);
+  const b = r.message.blocks.find((x: { type: string }) => x.type === "events");
+  assert.ok(b, `nessun blocco eventi (motore ${r.engine})`);
+  assert.ok(b.items.length > 0 && b.items.every((e: { topic: string }) => e.topic === "mammografia"));
+  for (const e of b.items) PreventionEventList.shape.items.element.parse(e);
+});

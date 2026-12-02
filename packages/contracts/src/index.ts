@@ -155,6 +155,7 @@ export const Block = z.discriminatedUnion("type", [
   z.object({ type: z.literal("done"), text: z.string() }),
   z.object({ type: z.literal("support"), request: z.record(z.string(), z.unknown()) }),
   z.object({ type: z.literal("suggestions"), items: z.array(z.string()) }),
+  z.object({ type: z.literal("events"), items: z.array(PreventionEvent) }),
 ]);
 export const AssistantReply = z.object({
   conversationId: z.string(),

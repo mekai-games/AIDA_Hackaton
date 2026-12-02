@@ -1,4 +1,5 @@
 import "server-only";
+import { listPreventionEvents } from "./prevention-events";
 import { claimsFor, type SessionUser } from "../auth";
 import { type Q, withAgent, withUser } from "../db";
 import { badRequest, forbidden, notFound } from "../errors";
@@ -271,7 +272,7 @@ export async function today(user: SessionUser, subject: Subject) {
 
 // ───────────── Associazione ─────────────
 export async function associationView(user: SessionUser, subject: Subject) {
-  return withUser(claimsFor(user), async (q) => {
+  const view = await withUser(claimsFor(user), async (q) => {
     const m = await q.one<{ association_id: string; status: string; shared_scopes: string[]; linked_at: string }>(
       "select association_id, status, shared_scopes, linked_at from association_memberships where citizen_id = $1 order by (status = 'active') desc, linked_at desc limit 1",
       [subject.citizenId],
@@ -279,13 +280,6 @@ export async function associationView(user: SessionUser, subject: Subject) {
     const directory = await q.all<{ id: string; name: string; description: string }>("select id, name, description from associations order by name");
     const aid = m?.association_id ?? directory[0]?.id;
     const a = aid ? await q.one<Record<string, unknown>>("select id, name, description, referent_name, referent_role, phone, email, address, hours, services from associations where id = $1", [aid]) : null;
-    const activities = aid ? await q.all<{ id: string; title: string; description: string; kind: string; starts_at: string; location: string; capacity: number | null; joined: boolean }>(
-      `select e.id, e.title, e.description, e.kind, e.starts_at, e.place_name as location, e.capacity,
-              exists (select 1 from event_registrations r where r.event_id = e.id and r.citizen_id = $2 and r.status = 'attiva') as joined
-       from prevention_events e join associations s on s.organization_id = e.organization_id
-       where s.id = $1 and e.status = 'published' and e.starts_at > now() order by e.starts_at`,
-      [aid, subject.citizenId],
-    ) : [];
     const posts = aid ? await q.all<{ id: string; title: string; body: string; published_at: string }>("select id, title, body, published_at from association_posts where association_id = $1 order by published_at desc limit 5", [aid]) : [];
     const requests = await q.all<{ id: string; kind: string; message: string; status: string; created_at: string; response: string | null; assigned_to: string | null; appointment_id: string | null }>(
       "select id, kind, message, status, created_at, response, assigned_to, appointment_id from support_requests where citizen_id = $1 order by created_at desc",
@@ -296,7 +290,7 @@ export async function associationView(user: SessionUser, subject: Subject) {
       association: a
         ? {
             id: a.id, name: a.name, description: a.description, referent: { name: a.referent_name, role: a.referent_role }, phone: a.phone, email: a.email, address: a.address, hours: a.hours,
-            services: a.services, activities: activities.map((x) => ({ ...x, startsAt: new Date(x.starts_at).toISOString(), dateLabel: whenLong(x.starts_at) })),
+            services: a.services,
             posts: posts.map((p) => ({ id: p.id, title: p.title, body: p.body, publishedAt: new Date(p.published_at).toISOString() })),
             officialResources: [
               { title: "Ministero della Salute · Screening oncologici", url: "https://www.salute.gov.it" },
@@ -311,6 +305,10 @@ export async function associationView(user: SessionUser, subject: Subject) {
       canRequestSupport: subject.isSelf || subject.scopes.includes("supporto_richiedere"),
     };
   });
+  // Gli eventi dell'associazione sono eventi di prevenzione come gli altri: stessa forma della scheda Eventi.
+  const aid = view.association?.id as string | undefined;
+  const events = aid ? (await listPreventionEvents(user, { subject })).items.filter((e) => e.organizer.associationId === aid) : [];
+  return { ...view, association: view.association ? { ...view.association, events } : null };
 }
 
 // ───────────── Profilo, preferenze, deleghe, consensi ─────────────

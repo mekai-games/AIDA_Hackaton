@@ -18,7 +18,7 @@ interface AssocView {
   association: { name: string; description: string };
   members: { citizenId: string; name: string; phone: string | null; district: string; sharedScopes: string[]; nextAppointment: { label: string; site: string } | null }[];
   requests: Req[];
-  activities: { id: string; title: string; kind: string; label: string; location: string; capacity: number | null; participants: number }[];
+  events: { id: string; title: string; kind: string; status: string; participation: string; label: string; place: string; capacity: number | null; registered: number; contacts: { name: string; phone: string | null }[] }[];
 }
 interface InstView { mode: "institution"; associations: { id: string; name: string; description: string; referent_name: string; phone: string; hours: string; linked: number }[]; requests: Req[] }
 
@@ -30,7 +30,7 @@ const frase = (r: Req) => `${r.name} chiede ${KIND[r.kind] ?? r.kind}`;
 
 export default function Rete() {
   const { data, reload } = useApi<AssocView | InstView>("/associations/dashboard");
-  useLiveRefresh(reload, (e) => e.type.startsWith("support") || e.type.startsWith("association") || e.type.startsWith("activity") || e.type.startsWith("appointment"));
+  useLiveRefresh(reload, (e) => e.type.startsWith("support") || e.type.startsWith("association") || e.type.startsWith("prevention_event") || e.type.startsWith("appointment"));
   if (!data) return <Pagina title="Rete"><FiloAttesa righe={5} /></Pagina>;
   return data.mode === "institution" ? <Ente data={data} /> : <Associazione data={data} reload={() => reload(true)} />;
 }
@@ -101,7 +101,7 @@ function Associazione({ data, reload }: { data: AssocView; reload: () => void })
   return (
     <Pagina title={data.association.name}>
       <div className="-mt-3 border-b border-line">
-        <Segmenti value={tab} onChange={setTab} options={[["richieste", "Richieste", nuove || undefined], ["persone", "Persone collegate", data.members.length], ["attivita", "Attività"]]} />
+        <Segmenti value={tab} onChange={setTab} options={[["richieste", "Richieste", nuove || undefined], ["persone", "Persone collegate", data.members.length], ["attivita", "Eventi", data.events.length || undefined]]} />
       </div>
 
       {tab === "richieste" && (
@@ -169,15 +169,23 @@ function Associazione({ data, reload }: { data: AssocView; reload: () => void })
 
       {tab === "attivita" && (
         <ul className="mt-2">
-          {data.activities.map((a) => (
-            <li key={a.id} className="flex items-center gap-5 border-b border-line px-1 py-4">
-              <div className="min-w-0 flex-1"><p className="text-[15px] font-medium">{a.title}</p><p className="text-[12.5px] text-ink-3 first-letter:uppercase">{a.label} · {a.location}</p></div>
-              <p className="text-[13.5px] text-ink-2 tabular">{a.participants}{a.capacity ? ` di ${a.capacity}` : ""} iscritti</p>
+          {data.events.map((e) => (
+            <li key={e.id} className="border-b border-line px-1 py-4">
+              <div className="flex items-center gap-5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-medium">{e.title}{e.status === "draft" && <span className="ml-2 text-[12px] font-normal text-ink-3">bozza</span>}</p>
+                  <p className="text-[12.5px] text-ink-3 first-letter:uppercase">{e.label} · {e.place}</p>
+                </div>
+                <p className="text-[13.5px] text-ink-2 tabular">{e.participation === "libero" ? "Accesso libero" : `${e.registered}${e.capacity ? ` di ${e.capacity}` : ""} iscritti`}</p>
+              </div>
+              {e.contacts.length > 0 && (
+                <p className="mt-2 text-[12.5px] text-ink-2">Contatti condivisi: {e.contacts.map((c) => `${c.name}${c.phone ? ` (${c.phone})` : ""}`).join(", ")}</p>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-10 max-w-xl text-[12.5px] leading-relaxed text-ink-3">Vedi solo le persone che hanno collegato l&apos;associazione, e solo ciò che hanno scelto di condividere. Nessun accesso ai documenti sanitari.</p>
+      <p className="mt-10 max-w-xl text-[12.5px] leading-relaxed text-ink-3">Vedi solo le persone che hanno collegato l&apos;associazione, e solo ciò che hanno scelto di condividere. Degli iscritti agli eventi vedi il numero e, solo se l&apos;hanno scelto, nome e telefono. Nessun accesso ai documenti sanitari.</p>
     </Pagina>
   );
 }
