@@ -155,6 +155,10 @@ struct AssociationView: View {
             .passo(2)
         }
 
+        if let campagne = d.campaigns, !campagne.isEmpty {
+            GruppoCampagne(campagne: campagne).passo(3)
+        }
+
         if let acts = a.activities, !acts.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 TitoloGruppo("Prossime attività")
@@ -298,10 +302,12 @@ struct AssociationView: View {
                     if d.directory.count == 1 { daCollegare = d.directory.first } else { sceltaAssociazione = true }
                 }
             )
+            if let campagne = d.campaigns, !campagne.isEmpty { GruppoCampagne(campagne: campagne) }
             VStack(spacing: 0) { Linea(); rigaVicino }
             NotaContesto("Scegli tu cosa condividere. Puoi scollegarla quando vuoi.")
         } else {
             StatoVuoto(frase: "\(session.currentSubject?.firstName ?? "Questa persona") non ha un'associazione collegata.")
+            if let campagne = d.campaigns, !campagne.isEmpty { GruppoCampagne(campagne: campagne) }
         }
     }
 }

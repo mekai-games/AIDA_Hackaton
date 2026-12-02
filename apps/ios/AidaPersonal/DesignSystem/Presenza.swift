@@ -169,7 +169,7 @@ struct PresenzaAida: View {
                 .animation(.easeOut(duration: 0.12), value: livello)
             if let frase {
                 Text(frase)
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
+                    .font(AidaFont.serif(21, relativeTo: .title3, grande: false))
                     .foregroundStyle(AidaColor.text)
                     .multilineTextAlignment(.center)
                     .contentTransition(.opacity)

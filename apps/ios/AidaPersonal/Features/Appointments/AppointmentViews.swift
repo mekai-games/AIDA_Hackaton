@@ -132,7 +132,7 @@ struct AppointmentDetailView: View {
                     .transition(.asymmetric(insertion: .scale(scale: 0.7).combined(with: .opacity), removal: .opacity))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(a.timeLabel)
-                        .font(.system(size: min(cifra, 72), weight: .bold, design: .rounded))
+                        .font(AidaFont.cifra(min(cifra, 72)))
                         .monospacedDigit()
                         .foregroundStyle(AidaColor.text)
                         .contentTransition(.numericText())

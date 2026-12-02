@@ -22,7 +22,7 @@ struct Tessera: View {
                 .font(.system(size: l * 0.17, weight: .bold, design: .rounded))
                 .opacity(0.85)
             Text(AidaDate.dayNumber(data))
-                .font(.system(size: l * 0.42, weight: .bold, design: .rounded))
+                .font(AidaFont.cifra(l * 0.44))
                 .monospacedDigit()
             Text(AidaDate.monthShort(data).lowercased().replacingOccurrences(of: ".", with: ""))
                 .font(.system(size: l * 0.17, weight: .semibold, design: .rounded))
@@ -113,7 +113,7 @@ struct BigliettoAppuntamento: View {
                     .padding(.leading, 4)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(a.timeLabel)
-                        .font(.system(compatto ? .title : .largeTitle, design: .rounded, weight: .bold))
+                        .font(compatto ? AidaFont.serif(28, relativeTo: .title) : AidaFont.serif(36, relativeTo: .largeTitle))
                         .monospacedDigit()
                         .foregroundStyle(AidaColor.text)
                     Text(a.title).font(.headline).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)

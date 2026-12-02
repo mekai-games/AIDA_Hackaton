@@ -88,7 +88,7 @@ struct FlowLayout: Layout {
 
 struct CifraCheSale: View {
     let valore: Int
-    var font: Font = .system(.title, design: .rounded, weight: .bold)
+    var font: Font = AidaFont.frase
     @State private var mostrato = 0
     @Environment(\.aidaReduceMotion) private var reduce
 

@@ -3,6 +3,7 @@ import { AGENTS } from "./agents/registry";
 import { hashPassword } from "./auth";
 import { type Q, withSystemDuringInit } from "./db";
 import { addDays, linkCode, prng, romeDate, romeParts, romeWeekday, startOfRomeDay } from "./util";
+import { seedAssociationCampaigns } from "./services/campagneAssociazioni";
 
 /**
  * Dati sintetici dimostrativi. Nessun dato reale: nomi inventati, numeri chiaramente finti (+39 000 …),
@@ -599,6 +600,7 @@ export async function seedDemo() {
     }
     evRows.push(["system.seeded", "system", "Dati sintetici caricati: 200 persone, 2 campagne attive, 3 sedi, Rete Salute Demo.", null, null, asl.id, ["orchestrator"], "synthetic", now.toISOString()]);
     await insertMany(q, "system_events", ["type", "actor_kind", "summary", "citizen_id", "invitation_id", "organization_id", "agents", "origin", "created_at"], evRows);
+    await seedAssociationCampaigns(q);
   });
 }
 

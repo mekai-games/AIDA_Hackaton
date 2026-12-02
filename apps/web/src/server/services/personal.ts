@@ -5,6 +5,7 @@ import { badRequest, forbidden, notFound } from "../errors";
 import { audit, emit, track } from "../events";
 import { dayLong, linkCode, maskPhone, PROGRAM_SHORT, timeShort, whenLong } from "../util";
 import { findAlternatives, loadAppointment } from "./scheduling";
+import { activeCampaigns, ensureDemoCampaigns } from "./campagneAssociazioni";
 import { ASSOCIATION_SCOPES, SUPPORT_KIND_LABEL } from "./community";
 
 /**
@@ -271,12 +272,13 @@ export async function today(user: SessionUser, subject: Subject) {
 
 // ───────────── Associazione ─────────────
 export async function associationView(user: SessionUser, subject: Subject) {
+  await ensureDemoCampaigns();
   return withUser(claimsFor(user), async (q) => {
     const m = await q.one<{ association_id: string; status: string; shared_scopes: string[]; linked_at: string }>(
       "select association_id, status, shared_scopes, linked_at from association_memberships where citizen_id = $1 order by (status = 'active') desc, linked_at desc limit 1",
       [subject.citizenId],
     );
-    const directory = await q.all<{ id: string; name: string; description: string }>("select id, name, description from associations order by name");
+    const directory = await q.all<{ id: string; name: string; description: string }>("select id, name, description from associations order by created_at, name");
     const aid = m?.association_id ?? directory[0]?.id;
     const a = aid ? await q.one<Record<string, unknown>>("select id, name, description, referent_name, referent_role, phone, email, address, hours, services from associations where id = $1", [aid]) : null;
     const activities = aid ? await q.all<{ id: string; title: string; description: string; kind: string; starts_at: string; location: string; capacity: number | null; joined: boolean }>(
@@ -290,7 +292,9 @@ export async function associationView(user: SessionUser, subject: Subject) {
       "select id, kind, message, status, created_at, response, assigned_to, appointment_id from support_requests where citizen_id = $1 order by created_at desc",
       [subject.citizenId],
     );
+    const campaigns = await activeCampaigns(q, m?.status === "active" ? m.association_id : null);
     return {
+      campaigns,
       membership: m ? { associationId: m.association_id, status: m.status, sharedScopes: m.shared_scopes, linkedAt: new Date(m.linked_at).toISOString() } : null,
       association: a
         ? {
