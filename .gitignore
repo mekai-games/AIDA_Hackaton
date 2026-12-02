@@ -16,3 +16,6 @@ apps/ios/build/
 apps/ios/DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Supabase CLI (stato locale del collegamento)
+supabase/.temp/

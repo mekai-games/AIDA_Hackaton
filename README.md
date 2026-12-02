@@ -14,13 +14,13 @@ Prototipo di un ecosistema che raggiunge le persone invitate ai programmi di pre
 | **Aida Intelligence** | `apps/web/src/server/agents` | 9 moduli agentici in un unico backend orchestrato, con Guardian deterministico |
 | **Aida Personal** | `apps/ios` | App nativa SwiftUI per il cittadino (Oggi, Percorso, Aida, Associazione, Profilo) |
 | **Aida Connect** | pagine `/c/{codice}`, `/d/{codice}`, modulo Associazioni | Rete di supporto: delegati, associazioni, volontari, link senza login |
-| Backend condiviso | `apps/web/src/app/api/v1` + `supabase/migrations` | API REST v1 usate da web e iOS, PostgreSQL con Row Level Security, registro eventi e modifiche |
+| Backend condiviso | `apps/web/src/app/api/v1` + `supabase/migrations` | API REST v1 usate da web e iOS, database unico su Supabase (PostgreSQL con Row Level Security), registro eventi e modifiche, eventi in tempo reale via `NOTIFY` |
 | Contratti | `packages/contracts` | Schemi zod condivisi, usati anche nei test di contratto |
 | Design system | `assets/brand/tokens.json` | Token unici generati per web (CSS) e iOS (Swift) |
 
 ## Avvio rapido
 
-Requisiti: Node 22+, Xcode 26 per l'app iOS. Nessun Docker, nessun account esterno.
+Requisiti: Node 22+, Xcode 26 per l'app iOS, un progetto Supabase per il database condiviso (facoltativo in locale). Nessun Docker.
 
 ```bash
 npm install
@@ -30,7 +30,16 @@ npm install
 npm run dev
 ```
 
-Apri http://localhost:3000. Al primo avvio il database PostgreSQL incorporato (PGlite, in `apps/web/.data`) viene creato con le migrazioni di `supabase/migrations` e popolato con i dati sintetici.
+Apri http://localhost:3000. Al primo avvio il database viene creato con le migrazioni di `supabase/migrations` e popolato con i dati sintetici.
+
+### Database condiviso (Supabase)
+
+Tutti i servizi dell'ecosistema (Control Center, API per web e iOS, Aida Intelligence, integrazioni come il gestionale dell'ente) leggono e scrivono **un unico PostgreSQL su Supabase**, con gli stessi ruoli e la stessa Row Level Security. Anche gli eventi in tempo reale passano dal database (`NOTIFY` sul canale `aida_events`, consegnato solo dopo il commit), quindi un servizio separato li riceve senza condividere memoria con gli altri.
+
+- **Connessione:** `DATABASE_URL` con la stringa **Session pooler** del progetto Supabase (pulsante *Connect* nella dashboard). In locale, se la variabile manca, viene letta da `AIDA_SECRETS_FILE` (default `~/.mekai-hub/aida.env`), fuori dal repository.
+- **Migrazioni e dati sintetici:** applicati all'avvio dal primo servizio che si collega (lock consultivo: più servizi avviati insieme non si pestano i piedi). Il seme popola solo un database vuoto.
+- **Ruoli:** `authenticated` (utenti, sola lettura filtrata da RLS), `aida_agent` (moduli agentici, niente schema clinico), proprietario (migrazioni, seme). La migrazione `0004_shared_database.sql` toglie i privilegi che Supabase concede di default ad `anon`/`authenticated`: la Data API pubblica non espone nulla.
+- **Senza `DATABASE_URL`:** si usa PostgreSQL incorporato (PGlite, in `apps/web/.data`), utile solo per lavorare offline. Stesse migrazioni, stesso comportamento.
 
 - **Control Center:** http://localhost:3000/accesso → account dimostrativi (operatrice ASL Demo, referente Rete Salute Demo, amministratore). Password degli account demo, se serve il form: definita in `apps/web/src/server/seed.ts` (`DEMO_PASSWORD`).
 - **App iOS:** apri `apps/ios/AidaPersonal.xcodeproj`, avvia sul simulatore, accedi come Giulia o Luca (accesso dimostrativo).
@@ -60,7 +69,7 @@ npm run ios:build
 npm run tokens
 ```
 
-`npm test` esegue i test della logica deterministica e, se il server è attivo, i test di autorizzazione, RLS e contratti contro le API reali. Per ripristinare i dati: Control Center → Impostazioni → Ripristina la demo (oppure `npm run db:reset` a server spento).
+`npm test` esegue i test della logica deterministica e, se il server è attivo, i test di autorizzazione, RLS e contratti contro le API reali. Per ripristinare i dati: Control Center → Impostazioni → Ripristina la demo (svuota le tabelle e ripopola, sia su Supabase sia in locale). `npm run db:reset` a server spento elimina solo il database locale PGlite.
 
 ## La demo in 12 passi
 

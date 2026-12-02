@@ -30,6 +30,14 @@ function build() {
     .filter(Boolean);
   return {
     dataDir: process.env.AIDA_DATA_DIR ? path.resolve(/* turbopackIgnore: true */ process.env.AIDA_DATA_DIR) : path.resolve(/* turbopackIgnore: true */ process.cwd(), ".data"),
+    database: {
+      // PostgreSQL condiviso (Supabase, "Session pooler"). Se assente: PGlite locale in dataDir.
+      url: process.env.DATABASE_URL || fileSecrets.DATABASE_URL || "",
+      // Connessione di sessione per LISTEN (eventi in tempo reale). Serve quando DATABASE_URL punta al
+      // "Transaction pooler" (porta 6543, consigliato su Vercel), che non mantiene le sottoscrizioni.
+      listenUrl: process.env.DATABASE_LISTEN_URL || fileSecrets.DATABASE_LISTEN_URL || "",
+      poolSize: Number(process.env.AIDA_DB_POOL_SIZE || 5),
+    },
     migrationsDir: path.resolve(/* turbopackIgnore: true */ process.cwd(), "../../supabase/migrations"),
     demoMode: (process.env.AIDA_DEMO_MODE ?? "true") !== "false",
     baseUrl: process.env.AIDA_BASE_URL || "http://localhost:3000",
