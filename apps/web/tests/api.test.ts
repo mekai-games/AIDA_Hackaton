@@ -2,7 +2,7 @@
 // Se il server non risponde, i test vengono saltati.
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { AssistantReply, Me, Today } from "@aida/contracts";
+import { AssistantReply, EventSlot, Me, PreventionEventDetail, PreventionEventList, Today } from "@aida/contracts";
 
 const B = process.env.AIDA_TEST_URL ?? "http://localhost:3000/api/v1";
 let up = false;
@@ -108,4 +108,42 @@ test("eventi: tabella, posti agganciati e migrazione attività", async (t) => {
     assert.ok(names.includes(n), `controllo mancante: ${n}`);
   }
   for (const c of r.checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
+});
+
+test("eventi: Giulia vede eventi pubblicati con mappa e temi", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const r = await call("/prevention-events", { token: tok.giulia });
+  assert.equal(r.status, 200);
+  const list = PreventionEventList.parse(r.data);
+  const mammo = list.items.find((e) => e.topic === "mammografia" && e.participation === "posto");
+  assert.ok(mammo, "evento di mammografia con posti");
+  assert.notEqual(mammo!.place.lat, null);
+  assert.ok((mammo!.availability.freeSlots ?? 0) > 0);
+  assert.ok(list.items.every((e) => e.status === "published" && e.availability.available));
+  assert.ok(list.topics.some((x) => x.key === "mammografia" && x.count > 0));
+  const filtered = PreventionEventList.parse((await call("/prevention-events?topic=cuore", { token: tok.giulia })).data);
+  assert.ok(filtered.items.length > 0 && filtered.items.every((e) => e.topic === "cuore"));
+});
+
+test("eventi: bozza visibile solo all'organizzatore", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const titolo = "Giornata di prevenzione · Litorale";
+  const op = PreventionEventList.parse((await call("/prevention-events?all=1", { token: tok.operatore })).data);
+  assert.ok(op.items.some((e) => e.title === titolo && e.status === "draft"));
+  const giulia = PreventionEventList.parse((await call("/prevention-events", { token: tok.giulia })).data);
+  assert.ok(!giulia.items.some((e) => e.title === titolo));
+  const ass = PreventionEventList.parse((await call("/prevention-events?all=1", { token: tok.associazione })).data);
+  assert.ok(!ass.items.some((e) => e.title === titolo));
+  assert.equal((await call("/prevention-events?all=1", { token: tok.giulia })).status, 403);
+});
+
+test("eventi: giorni e orari liberi", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const list = PreventionEventList.parse((await call("/prevention-events?topic=mammografia", { token: tok.giulia })).data);
+  const ev = list.items.find((e) => e.participation === "posto")!;
+  const d = PreventionEventDetail.parse((await call(`/prevention-events/${ev.id}`, { token: tok.giulia })).data);
+  assert.ok(d.days.length > 0 && d.days.every((x) => x.free > 0));
+  const slots = (await call(`/prevention-events/${ev.id}/slots?day=${d.days[0].day}`, { token: tok.giulia })).data;
+  assert.ok(Array.isArray(slots.items) && slots.items.length > 0);
+  for (const s of slots.items) EventSlot.parse(s);
 });

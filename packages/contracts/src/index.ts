@@ -91,6 +91,57 @@ export const Subject = z.object({ citizenId: z.string(), name: z.string(), relat
 export const Me = z.object({ user: z.object({ id: z.string(), email: z.string(), role: Role, displayName: z.string() }), citizenId: z.string().nullable(), subjects: z.array(Subject), demo: z.boolean(), notices: z.array(z.string()) });
 export const SyncResponse = z.object({ serverTime: z.string(), dataVersion: z.string(), notifications: z.array(z.object({ id: z.string(), kind: z.string(), title: z.string(), body: z.string(), lockScreenText: z.string(), createdAt: z.string(), citizenId: z.string().nullable() })) });
 
+// ───────────── Eventi di prevenzione ─────────────
+// Un evento è ciò che si offre (data, luogo, posti); la campagna è come lo si comunica.
+export const Topic = z.enum(["mammografia", "cervicale", "colon", "vaccinazioni", "cuore", "stili_di_vita", "generale"]);
+export const EventKind = z.enum(["esame", "informativa", "incontro", "accompagnamento", "sportello"]);
+export const Participation = z.enum(["posto", "iscrizione", "libero"]);
+export const EventStatus = z.enum(["draft", "published", "cancelled"]);
+export const PreventionEvent = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  description: z.string(),
+  audience: z.string().nullable(),
+  topic: Topic,
+  topicLabel: z.string(),
+  kind: EventKind,
+  kindLabel: z.string(),
+  participation: Participation,
+  status: EventStatus,
+  startsAt: z.string(),
+  endsAt: z.string(),
+  dateLabel: z.string(),
+  organizer: z.object({ id: z.string().uuid(), name: z.string(), kind: z.enum(["asl", "association", "platform"]), associationId: z.string().uuid().nullable() }),
+  campaignId: z.string().uuid().nullable(),
+  place: z.object({ name: z.string(), address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable() }),
+  availability: z.object({ available: z.boolean(), freeSlots: z.number().int().nullable(), registered: z.number().int().nullable(), capacity: z.number().int().nullable(), label: z.string() }),
+  me: z.object({ registered: z.boolean(), appointmentId: z.string().uuid().nullable() }),
+});
+export const PreventionEventList = z.object({
+  items: z.array(PreventionEvent),
+  topics: z.array(z.object({ key: Topic, label: z.string(), count: z.number().int() })),
+});
+export const EventSlotDay = z.object({ day: z.string(), label: z.string(), free: z.number().int() });
+export const PreventionEventDetail = PreventionEvent.extend({ days: z.array(EventSlotDay) });
+export const EventSlot = z.object({ slotId: z.string().uuid(), startsAt: z.string(), label: z.string() });
+export const EventInput = z.object({
+  title: z.string().min(3).max(140),
+  description: z.string().max(2000).default(""),
+  audience: z.string().max(300).nullable().optional(),
+  topic: Topic,
+  kind: EventKind,
+  participation: Participation,
+  startsAt: z.string(),
+  endsAt: z.string(),
+  siteId: z.string().uuid().nullable().optional(),
+  placeName: z.string().max(200).nullable().optional(),
+  address: z.string().max(300).nullable().optional(),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  capacity: z.number().int().positive().nullable().optional(),
+  campaignId: z.string().uuid().nullable().optional(),
+});
+
 // ───────────── Assistente (Care Navigator) ─────────────
 export const Block = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
@@ -163,6 +214,7 @@ export const ROUTES = {
     "GET|POST /me/support-requests", "POST /me/activities/{id}/join", "GET /me/profile", "PATCH /me/preferences", "GET|POST /me/delegates", "DELETE /me/delegates/{id}",
     "POST /me/consents/{id}/revoke", "GET /me/notifications", "POST /me/notifications/{id}/read", "POST /me/notifications/read-all", "GET /me/sync",
     "POST /assistant/messages", "POST /assistant/actions/{id}",
+    "GET /prevention-events?topic=", "GET /prevention-events/{id}", "GET /prevention-events/{id}/slots?day=",
   ],
   control: [
     "GET /control/overview", "GET|POST /campaigns", "GET|PATCH /campaigns/{id}", "POST /campaigns/{id}/import", "GET /invitations", "POST /invitations/{id}/call", "POST /invitations/{id}/sms",
