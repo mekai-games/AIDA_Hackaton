@@ -58,7 +58,7 @@ Regole:
 Base di conoscenza (bozza da fonti ufficiali):
 ${kbPrompt()}`;
 
-const TOOLS: Anthropic.Beta.BetaTool[] = [
+export const TOOLS: Anthropic.Beta.BetaTool[] = [
   { name: "prossimo_appuntamento", description: "Restituisce il prossimo appuntamento della persona (data, ora, struttura, stato, cosa portare).", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "elenco_appuntamenti", description: "Elenca tutti gli appuntamenti futuri e passati.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "indicazioni", description: "Indirizzo e posizione della struttura del prossimo appuntamento (o di quello indicato).", strict: true, input_schema: { type: "object", properties: { appointment_id: { type: ["string", "null"] } }, required: ["appointment_id"], additionalProperties: false } },
@@ -70,7 +70,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
     name: "eventi_vicini",
     description: "Eventi di prevenzione disponibili (esami con posti liberi, incontri informativi, accompagnamenti, sportelli), di qualunque organizzatore. Filtra per tema se la persona ne indica uno. Mostra una scheda: la persona li apre dalla scheda Eventi.",
     strict: true,
-    input_schema: { type: "object", properties: { tema: { type: ["string", "null"], enum: [...TOPICS, null] } }, required: ["tema"], additionalProperties: false },
+    input_schema: { type: "object", properties: { tema: { anyOf: [{ type: "string", enum: TOPICS }, { type: "null" }] } }, required: ["tema"], additionalProperties: false },
   },
   {
     name: "proponi_date",

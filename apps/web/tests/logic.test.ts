@@ -69,3 +69,17 @@ test("Base di conoscenza: risposte generali con fonte", () => {
   assert.equal(kbMatch("Quanto costa? Serve la ricetta?")?.id, "costo");
   assert.match(kbMatch("io sto bene, non ne ho bisogno")!.source, /Ministero/);
 });
+
+test("Assistente: schemi degli strumenti accettati dall'API (enum mai insieme a un tipo multiplo)", async () => {
+  const { TOOLS } = await import("../src/server/agents/navigator");
+  const problemi: string[] = [];
+  const visita = (node: unknown, path: string) => {
+    if (!node || typeof node !== "object") return;
+    const n = node as Record<string, unknown>;
+    if (Array.isArray(n.enum) && Array.isArray(n.type)) problemi.push(path);
+    if (Array.isArray(n.enum) && n.enum.some((v) => v === null)) problemi.push(`${path} (null nell'enum)`);
+    for (const [k, v] of Object.entries(n)) visita(v, `${path}.${k}`);
+  };
+  for (const t of TOOLS) visita((t as { input_schema?: unknown }).input_schema, (t as { name: string }).name);
+  assert.deepEqual(problemi, []);
+});
