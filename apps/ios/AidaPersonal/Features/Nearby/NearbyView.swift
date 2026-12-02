@@ -162,11 +162,12 @@ struct NearbyView: View {
     @State private var model = NearbyModel()
     @State private var categoria: CategoriaLuogo = .tutti
     @State private var scelto: String?
-    @State private var camera: MapCameraPosition = .automatic
+    /// Si parte già vicino: la posizione dell'utente se c'è, altrimenti Roma. Mai l'Italia intera.
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .region(MKCoordinateRegion(center: NearbyView.roma, latitudinalMeters: 8_000, longitudinalMeters: 8_000)))
     @Environment(\.aidaReduceMotion) private var reduce
 
     /// Senza posizione si cerca intorno a Roma, dove stanno le sedi dimostrative.
-    private static let roma = CLLocationCoordinate2D(latitude: 41.9028, longitude: 12.4964)
+    static let roma = CLLocationCoordinate2D(latitude: 41.9028, longitude: 12.4964)
 
     private var visibili: [Luogo] {
         categoria == .tutti ? model.luoghi : model.luoghi.filter { $0.categoria == categoria }
@@ -209,7 +210,9 @@ struct NearbyView: View {
         .task { posizione.chiedi() }
         .task(id: posizione.pronta) {
             guard posizione.pronta, model.centro == nil else { return }
-            await model.cerca(intorno: posizione.coordinata ?? Self.roma)
+            let c = posizione.coordinata ?? Self.roma
+            camera = .region(MKCoordinateRegion(center: c, latitudinalMeters: 8_000, longitudinalMeters: 8_000))
+            await model.cerca(intorno: c)
         }
         .onChange(of: categoria) { _, _ in scelto = nil; inquadra() }
         .onChange(of: model.luoghi) { _, _ in inquadra() }
@@ -229,14 +232,22 @@ struct NearbyView: View {
         .mapControls { MapUserLocationButton() }
         .frame(height: 260)
         .clipShape(RoundedRectangle(cornerRadius: AidaRadius.xl, style: .continuous))
-        .overlay {
+        .overlay(alignment: .bottom) {
+            // Mentre cerca: una pillola piccola in basso, la mappa resta visibile.
             if model.cercando || !posizione.pronta {
-                FiloCaricamento(righe: 1)
-                    .padding(20)
-                    .background(AidaColor.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: AidaRadius.sheet, style: .continuous))
-                    .padding(40)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Cerco i posti vicini").font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.text)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.bottom, 12)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
             }
         }
+        .animation(reduce ? nil : .easeOut(duration: AidaMotion.breve), value: model.cercando)
         .accessibilityLabel("Mappa dei posti vicini")
     }
 

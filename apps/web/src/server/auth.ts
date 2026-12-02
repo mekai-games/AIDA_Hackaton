@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { type Claims, withSystem } from "./db";
 import { env } from "./env";
 import { unauthorized } from "./errors";
+import { emit } from "./events";
 
 export const ACCESS_TTL_S = 60 * 60; // 1 ora
 export const REFRESH_TTL_S = 60 * 60 * 24 * 30; // 30 giorni, con rotazione
@@ -186,6 +187,8 @@ export async function createDemoCitizen(firstName: string, lastName: string, use
     );
     if (!u) throw unauthorized();
     await q.all(`insert into notifications (user_id, citizen_id, kind, title, body) values ($1, $2, 'percorso', 'Benvenuto in Aida', 'Qui troverai i tuoi percorsi quando l''ente ti invita.')`, [u.id, c.id]);
+    // Il Control Center lo vede dal vivo, nella coda «Nuove nell'app».
+    await emit(q, { type: "citizen.app_signup", summary: `${firstName} ha creato un account in Aida Personal · dimostrativo`, actorKind: "citizen", actorId: u.id, citizenId: c.id, organizationId: DEMO_ASL_ID, origin: "simulated" });
     return q.one<UserRow>(`${USER_SQL} where u.id = $1`, [u.id]);
   });
   if (!row) throw unauthorized();

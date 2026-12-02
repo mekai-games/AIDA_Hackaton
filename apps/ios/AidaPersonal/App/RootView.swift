@@ -189,7 +189,7 @@ struct BarraSchede: View {
                             .resizable()
                             .interpolation(.high)
                             .scaledToFit()
-                            .frame(width: 38, height: 33)
+                            .frame(width: 33, height: 29)
                             .accessibilityHidden(true)
                             .scaleEffect(attiva ? 1.08 : 1, anchor: .bottom)
                             .animation(AidaMotion.viva, value: attiva)

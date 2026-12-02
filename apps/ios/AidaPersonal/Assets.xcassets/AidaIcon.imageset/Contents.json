@@ -1,1 +1,8 @@
-{ "images" : [ { "filename" : "aida-icon.png", "idiom" : "universal" } ], "info" : { "author" : "xcode", "version" : 1 }, "properties" : { "preserves-vector-representation" : false } }
+{
+  "images" : [
+    { "filename" : "aida-icon.png", "idiom" : "universal" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "aida-icon-dark.png", "idiom" : "universal" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "preserves-vector-representation" : false }
+}

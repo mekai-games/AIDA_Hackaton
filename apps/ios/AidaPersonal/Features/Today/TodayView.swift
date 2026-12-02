@@ -149,10 +149,6 @@ struct TodayView: View {
     @ViewBuilder private func cosaFare(_ d: TodayResponse) -> some View {
         let c = compito(d)
         VStack(alignment: .leading, spacing: 14) {
-            if d.nextAppointment == nil {
-                PresenzaAida(stato: .riposo, lato: 64)
-                    .frame(width: 72, height: 72, alignment: .center)
-            }
             Text(c.frase)
                 .font(AidaFont.frase)
                 .foregroundStyle(AidaColor.text)

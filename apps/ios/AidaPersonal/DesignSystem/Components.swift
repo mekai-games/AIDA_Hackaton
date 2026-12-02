@@ -170,8 +170,9 @@ struct AzioneCompatta: View {
                     .foregroundStyle(persona ? AidaColor.humanText : AidaColor.accent)
                     .frame(width: lato, height: lato)
                     .background(persona ? AidaColor.humanSoft : AidaColor.calm, in: Circle())
+                // caption: «Accompagnami» entra intera nella colonna come le altre etichette.
                 Text(titolo)
-                    .font(.footnote.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(AidaColor.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -270,8 +271,11 @@ struct RigaEtichetta<Leading: View>: View {
     var azione: String? = nil
     var freccia = true
     @ViewBuilder var leading: Leading
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
+        // Con i testi d'accessibilità l'azione scende sotto il titolo: il titolo resta intero, senza sillabe spezzate.
+        let grande = dynamicType.isAccessibilitySize
         HStack(spacing: 14) {
             leading
             VStack(alignment: .leading, spacing: 2) {
@@ -279,9 +283,10 @@ struct RigaEtichetta<Leading: View>: View {
                 if let sottotitolo {
                     Text(sottotitolo).font(.subheadline).foregroundStyle(AidaColor.textSecondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
+                if grande, let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
             }
             Spacer(minLength: 8)
-            if let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
+            if !grande, let azione { Text(azione).font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent) }
             if freccia { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.textTertiary).accessibilityHidden(true) }
         }
         .padding(.vertical, 10)

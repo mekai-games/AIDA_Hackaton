@@ -202,7 +202,7 @@ struct AppointmentDetailView: View {
                 }
             }
         } else {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 4) {
                 AzioneCompatta(titolo: "Indicazioni", simbolo: "arrow.triangle.turn.up.right.diamond", azione: indicazioni)
                 AzioneCompatta(titolo: "Calendario", simbolo: "calendar.badge.plus", etichettaVoce: "Aggiungi al calendario") { Task { await model.addToCalendar() } }
                 AzioneCompatta(titolo: "Chiama", simbolo: "phone", etichettaVoce: "Chiama la struttura") { Directions.call(a.site.phone) }
@@ -436,11 +436,18 @@ struct CambioDataSheet: View {
         defer { caricamento = false }
         var q: [String: String] = [:]
         if fascia == "sabato" { q["saturday"] = "true" } else if fascia != "tutte" { q["period"] = fascia }
-        do {
-            let r: ItemsEnvelope<SlotOption> = try await APIClient.shared.get("/me/appointments/\(appointment.id)/alternatives", query: q, subject: session.subjectHeader)
-            proposte = fascia == "sabato" ? r.items.filter(\.saturday) : r.items
-            errore = nil
-        } catch { errore = (error as? LocalizedError)?.errorDescription }
+        // Un secondo tentativo silenzioso: un errore passeggero del servizio non deve arrivare alla persona.
+        for tentativo in 0..<2 {
+            do {
+                let r: ItemsEnvelope<SlotOption> = try await APIClient.shared.get("/me/appointments/\(appointment.id)/alternatives", query: q, subject: session.subjectHeader)
+                proposte = fascia == "sabato" ? r.items.filter(\.saturday) : r.items
+                errore = nil
+                return
+            } catch {
+                if tentativo == 0 { try? await Task.sleep(for: .milliseconds(700)); continue }
+                errore = (error as? LocalizedError)?.errorDescription
+            }
+        }
     }
 
     private func salva(_ s: SlotOption) async {

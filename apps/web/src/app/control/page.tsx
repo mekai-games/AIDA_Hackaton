@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 interface Need { kind: "intervento" | "fatto" | "proposta"; id: string; sub: string; text: string; quote?: string | null; citizenId: string | null; citizenName: string | null; at: string; priority: "normale" | "alta" }
 interface Ready { invitationId: string; citizenId: string; name: string; sub: string; status: string; letterReturned: boolean; channel: string; headline: string; demo: string | null }
+interface Nuovo { citizenId: string; name: string; at: string; invited: boolean; appointmentLabel: string | null }
 interface Overview {
   scope: { label: string };
   kpis: { sent: number; reached: number; confirmed: number; presented: number };
@@ -39,7 +40,8 @@ export default function Oggi() {
   const [campaign, setCampaign] = useState("");
   const [vista, setVista] = useState<"adesioni" | "canali" | "barriere">("adesioni");
   const { data, reload } = useApi<Overview>(`/control/overview${campaign ? `?campaignId=${campaign}` : ""}`);
-  useLiveRefresh(reload);
+  const nuovi = useApi<{ items: Nuovo[] }>("/control/nuovi");
+  useLiveRefresh((silent) => { reload(silent); nuovi.reload(silent); });
   const h = now ? new Date(now).getHours() : 9;
   const saluto = h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
 
@@ -80,6 +82,14 @@ export default function Oggi() {
 
           <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
             <motion.section {...passo(3)} className="rounded-sheet bg-surface px-7 py-6 shadow-xs">
+              {(nuovi.data?.items.length ?? 0) > 0 && (
+                <>
+                  <Coda titolo="Nuove nell'app" conto={nuovi.data!.items.length} vuoto="">
+                    {nuovi.data!.items.map((n) => <RigaNuovo key={n.citizenId} n={n} onDone={() => { nuovi.reload(); reload(true); }} />)}
+                  </Coda>
+                  <div className="my-6 h-px bg-line" />
+                </>
+              )}
               <Coda titolo="Serve una persona" conto={data.needsYou.length} vuoto="Nessuna richiesta aperta. Aida ti avvisa quando serve.">
                 {data.needsYou.slice(0, 6).map((n) => <RigaBisogno key={`${n.kind}-${n.id}`} n={n} onDone={() => reload(true)} />)}
               </Coda>
@@ -195,6 +205,40 @@ function RigaContatto({ r, onDone }: { r: Ready; onDone: () => void }) {
           <Link href={`/control/persone?persona=${r.citizenId}&chiama=1`} className="inline-flex h-8 items-center rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-contrast shadow-xs hover:bg-teal-deep">Chiama</Link>
         ) : (
           <Link href={`/control/persone?persona=${r.citizenId}`} className="text-[13px] font-medium text-accent hover:underline">Apri</Link>
+        )}
+      </div>
+    </motion.li>
+  );
+}
+
+/** Persona che ha appena creato un account vuoto in Aida Personal (demo): un tocco e l'invito arriva sull'app. */
+function RigaNuovo({ n, onDone }: { n: Nuovo; onDone: () => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "sent" | string>("idle");
+  const invita = async () => {
+    setState("busy");
+    try {
+      await api(`/control/nuovi/${n.citizenId}`, { method: "POST" });
+      setState("sent");
+      setTimeout(onDone, 1600);
+    } catch (e) {
+      setState((e as ApiError).message);
+    }
+  };
+  const fatto = n.invited || state === "sent";
+  return (
+    <motion.li layout className="flex items-center gap-4 py-3">
+      <FiloStato status="inviato" width={72} />
+      <Link href={`/control/persone?persona=${n.citizenId}`} className="min-w-0 flex-1 hover:underline">
+        <span className="block truncate text-[14.5px] font-medium">{n.name}</span>
+        <span className="block truncate text-[12.5px] text-ink-3">{n.appointmentLabel ?? `Account creato nell'app ${fmtAgo(n.at)} · dimostrativo`}</span>
+      </Link>
+      <div className="flex w-28 justify-end">
+        {fatto ? (
+          <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ok"><Check className="size-4" />Invitata</motion.span>
+        ) : state !== "idle" && state !== "busy" ? (
+          <span className="text-right text-[12px] leading-tight text-persona-text">{state}</span>
+        ) : (
+          <Button size="sm" variant="secondary" disabled={state === "busy"} onClick={invita}>{state === "busy" && <Loader2 className="animate-spin" />}Invita</Button>
         )}
       </div>
     </motion.li>
