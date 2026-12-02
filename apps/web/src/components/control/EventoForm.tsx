@@ -1,5 +1,5 @@
 "use client";
-import { AlertCircle, Loader2, MapPin, Search, X } from "lucide-react";
+import { AlertCircle, Loader2, MapPin, X } from "lucide-react";
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { type EventoCC, type Sede, TEMI, TIPI } from "./eventi";
+import { LuogoCerca } from "./LuogoCerca";
 
 const EventiMappa = dynamic(() => import("./EventiMappa"), { ssr: false, loading: () => <div className="h-[240px] rounded-sheet bg-sunken" /> });
 
@@ -89,7 +90,6 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
   const { data: campagne } = useApi<{ items: { id: string; name: string; status: string }[] }>(staff ? "/campaigns" : null);
   const [busy, setBusy] = useState<"bozza" | "pubblica" | "salva" | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [cerca, setCerca] = useState<{ stato: "idle" | "busy" | "ok" | "nessuno" | "errore"; testo?: string }>({ stato: "idle" });
   const primo = useRef<HTMLInputElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
   // Il cursore va sul titolo una sola volta, all'apertura: se dipendesse da onClose (ricreata a ogni
@@ -100,13 +100,16 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
   });
   useEffect(() => {
     primo.current?.focus({ preventScroll: true });
-    const k = (e: KeyboardEvent) => e.key === "Escape" && chiudi.current();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && chiudi.current();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
 
   const sede = f.dove === "sede" ? sites.find((s) => s.id === f.siteId) : undefined;
   const posizione = sede?.lat != null && sede.lng != null ? { lat: sede.lat, lng: sede.lng } : f.dove === "luogo" && f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : null;
+  // Suggerimenti orientati verso le sedi dell'ente (altrimenti Roma).
+  const conCoord = sites.filter((s) => s.lat != null && s.lng != null);
+  const vicino = conCoord.length ? { lat: conCoord.reduce((a, s) => a + s.lat!, 0) / conCoord.length, lng: conCoord.reduce((a, s) => a + s.lng!, 0) / conCoord.length } : { lat: 41.9, lng: 12.5 };
   const urlOk = /^https?:\/\/\S+\.\S+/.test(f.onlineUrl.trim());
 
   // Cosa manca: per salvare (anche in bozza) e, in più, per pubblicare.
@@ -114,12 +117,12 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
   if (f.title.trim().length < 3) perSalvare.push("un titolo (almeno 3 caratteri)");
   if (!f.startsAt || !f.endsAt || f.endsAt < f.startsAt) perSalvare.push("una fine successiva all'inizio");
   if (f.dove === "sede" && !f.siteId) perSalvare.push("la sede");
-  if (f.dove === "luogo" && !f.placeName.trim()) perSalvare.push("il nome del luogo");
+  if (f.dove === "luogo" && !f.placeName.trim()) perSalvare.push("il luogo");
   if (f.dove === "online" && !urlOk) perSalvare.push("un collegamento valido (https://…)");
   if (f.participation === "posto" && f.dove !== "sede") perSalvare.push("una sede dell'ente (gli orari da prenotare sono su una sede)");
   if (f.participation === "iscrizione" && f.capacity && (!Number.isInteger(Number(f.capacity)) || Number(f.capacity) < 1)) perSalvare.push("un numero di posti valido");
   const perPubblicare = [...perSalvare];
-  if (f.dove !== "online" && !posizione) perPubblicare.push(f.dove === "luogo" ? "la posizione sulla mappa (cerca l'indirizzo o tocca la mappa)" : "la posizione della sede");
+  if (f.dove !== "online" && !posizione) perPubblicare.push(f.dove === "luogo" ? "la posizione (scegli un suggerimento o tocca la mappa)" : "la posizione della sede");
   const posto = f.participation === "posto";
 
   const dati = () => ({
@@ -147,27 +150,6 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
       setErr((e as Error).message || "Non sono riuscito a salvare. Riprova.");
       corpo.current?.scrollTo({ top: 0, behavior: "smooth" });
       setBusy(null);
-    }
-  };
-
-  const trovaIndirizzo = async () => {
-    // Dalla ricerca più precisa alla più larga: indirizzo, nome + indirizzo, solo nome.
-    const tentativi = [f.address.trim(), [f.placeName, f.address].filter((x) => x.trim()).join(", "), f.placeName.trim()].filter((q, i, a) => q && a.indexOf(q) === i);
-    if (!tentativi.length) return;
-    setCerca({ stato: "busy" });
-    try {
-      let res: { lat: string; lon: string; display_name: string }[] = [];
-      for (const q of tentativi) {
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&accept-language=it&q=${encodeURIComponent(q)}`);
-        res = (await r.json()) as typeof res;
-        if (res.length) break;
-      }
-      if (!res.length) return setCerca({ stato: "nessuno" });
-      set({ lat: Number(Number(res[0].lat).toFixed(5)), lng: Number(Number(res[0].lon).toFixed(5)) });
-      setFitKey(`cerca:${res[0].lat},${res[0].lon}`);
-      setCerca({ stato: "ok", testo: res[0].display_name });
-    } catch {
-      setCerca({ stato: "errore" });
     }
   };
 
@@ -229,17 +211,15 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
               </label>
             )}
             {f.dove === "luogo" && (
-              <>
-                <label className="block text-[13.5px] text-ink-2">Nome del luogo<input value={f.placeName} maxLength={200} onChange={(e) => set({ placeName: e.target.value })} className={campo} placeholder="Es. Biblioteca di quartiere, Parco della Caffarella" /></label>
-                <label className="block text-[13.5px] text-ink-2">Indirizzo <span className="text-ink-3">(facoltativo, aiuta a trovarlo)</span>
-                  <div className="mt-1.5 flex gap-2">
-                    <input value={f.address} maxLength={300} onChange={(e) => set({ address: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void trovaIndirizzo(); } }} className={cn(campo, "mt-0 flex-1")} placeholder="Via, numero, città" />
-                    <Button type="button" variant="secondary" className="h-11" disabled={cerca.stato === "busy" || !(f.placeName.trim() || f.address.trim())} onClick={() => void trovaIndirizzo()}>
-                      {cerca.stato === "busy" ? <Loader2 className="animate-spin" /> : <Search />}Trova
-                    </Button>
-                  </div>
-                </label>
-              </>
+              <label className="block text-[13.5px] text-ink-2">Luogo
+                <LuogoCerca
+                  nome={f.placeName}
+                  scelto={f.lat != null && f.lng != null}
+                  vicino={vicino}
+                  onTesto={(t) => set({ placeName: t, address: "", lat: null, lng: null })}
+                  onScelta={(l) => { set({ placeName: l.name, address: l.address ?? "", lat: l.lat, lng: l.lng }); setFitKey(`scelta:${l.lat},${l.lng}`); }}
+                />
+              </label>
             )}
             {f.dove === "online" && (
               <label className="block text-[13.5px] text-ink-2">Collegamento<input type="url" value={f.onlineUrl} maxLength={500} onChange={(e) => set({ onlineUrl: e.target.value })} className={campo} placeholder="https://…" />
@@ -250,11 +230,10 @@ export function EventoForm({ staff, sites, campaignId, evento, onClose, onSaved 
               <div className="text-[13.5px] text-ink-2">
                 <p className="mb-1.5 flex items-center gap-1.5">
                   <MapPin className="size-3.5" />
-                  {posizione ? <span className="text-ink">Posizione impostata{f.dove === "luogo" && " · tocca la mappa per spostarla"}</span> : <span>Tocca la mappa nel punto dell&apos;evento, oppure usa «Trova»</span>}
+                  {posizione
+                    ? <span className="text-ink">{f.dove === "luogo" && f.address ? f.address : "Posizione impostata"}{f.dove === "luogo" && <span className="text-ink-3"> · puoi spostare il punto toccando la mappa</span>}</span>
+                    : <span>Cerca il luogo qui sopra, oppure tocca la mappa nel punto dell&apos;evento</span>}
                 </p>
-                {cerca.stato === "ok" && <p className="mb-1.5 text-[12.5px] text-ink-3">Trovato: {cerca.testo}</p>}
-                {cerca.stato === "nessuno" && <p className="mb-1.5 text-[12.5px] text-crit">Indirizzo non trovato: prova a scriverlo diversamente o tocca la mappa.</p>}
-                {cerca.stato === "errore" && <p className="mb-1.5 text-[12.5px] text-crit">Ricerca non disponibile ora: tocca la mappa per collocare l&apos;evento.</p>}
                 <EventiMappa items={[]} pick={posizione} fitKey={fitKey} onPick={f.dove === "luogo" ? (lat, lng) => set({ lat, lng }) : undefined} className="h-[240px]" />
               </div>
             )}
