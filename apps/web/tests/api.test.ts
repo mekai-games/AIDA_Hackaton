@@ -396,3 +396,12 @@ test("generico: i posti si prenotano anche per temi diversi dallo screening", as
   assert.equal(b.data.appointment.startsAt, slots[0].startsAt);
   assert.match(b.data.appointment.title, /Vaccinazioni/);
 });
+
+test("database: le transazioni lasciate a metà si chiudono da sole", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const admin = (await call("/auth/demo", { body: { account: "admin" } })).data.accessToken;
+  const r = (await call("/admin/security-check", { token: admin })).data;
+  const c = r.checks.find((x: { name: string }) => x.name === "Le transazioni rimaste aperte vengono chiuse");
+  assert.ok(c, "controllo mancante");
+  assert.ok(c.ok, c.detail);
+});

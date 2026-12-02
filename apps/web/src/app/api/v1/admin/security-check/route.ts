@@ -1,4 +1,4 @@
-import { withAgent, withUser } from "@/server/db";
+import { databaseKind, withAgent, withUser } from "@/server/db";
 import { route } from "@/server/http";
 import { FIXED } from "@/server/seed";
 
@@ -40,5 +40,10 @@ export const GET = route(["administrator"], async () => {
   checks.push({ name: "I moduli agentici scrivono gli eventi", ok: agentWrite?.ok === true, detail: agentWrite?.ok ? "insert consentito" : "insert negato" });
   const userWrite = await withAgent("community", (q) => q.one<{ events: boolean; regs: boolean }>("select has_table_privilege('authenticated', 'public.prevention_events', 'insert') as events, has_table_privilege('authenticated', 'public.event_registrations', 'insert') as regs"));
   checks.push({ name: "Gli utenti non scrivono direttamente gli eventi", ok: userWrite?.events === false && userWrite?.regs === false, detail: `eventi ${userWrite?.events}, iscrizioni ${userWrite?.regs}` });
+  // Una funzione serverless congelata a metà transazione non deve tenere bloccate le tabelle.
+  // Su PGlite (una sola sessione, solo sviluppo) non c'è nessuno da bloccare: il controllo vale per i database condivisi.
+  const kind = await databaseKind();
+  const idle = await withAgent("orchestrator", (q) => q.one<{ v: string }>("select current_setting('idle_in_transaction_session_timeout') as v"));
+  checks.push({ name: "Le transazioni rimaste aperte vengono chiuse", ok: kind === "pglite" || (!!idle && idle.v !== "0"), detail: kind === "pglite" ? "database incorporato a sessione singola" : `idle_in_transaction_session_timeout = ${idle?.v}` });
   return { ok: checks.every((c) => c.ok), checks };
 });
