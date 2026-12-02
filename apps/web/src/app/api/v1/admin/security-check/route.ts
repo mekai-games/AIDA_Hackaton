@@ -33,7 +33,10 @@ export const GET = route(["administrator"], async () => {
   checks.push({ name: "Un operatore di un altro ente non vede i cittadini", ok: op.length === 0, detail: `${op.length} righe visibili` });
   const orphan = await withAgent("scheduling", (q) => q.one<{ n: number }>("select count(*)::int as n from slots where event_id is null and program in ('mammografia', 'cervicale')"));
   checks.push({ name: "Ogni posto di screening appartiene a un evento", ok: (orphan?.n ?? 1) === 0, detail: `${orphan?.n} posti senza evento` });
-  const agentWrite = await withAgent("community", (q) => q.one<{ ok: boolean }>("select has_table_privilege('aida_agent', 'public.prevention_events', 'insert') and has_table_privilege('aida_agent', 'public.event_registrations', 'insert') as ok"));
+  const agentWrite = await withAgent("community", (q) => q.one<{ ok: boolean }>(
+      `select has_table_privilege('aida_agent', 'public.prevention_events', 'insert') and has_table_privilege('aida_agent', 'public.event_registrations', 'insert')
+         and (select count(*) from pg_policies where schemaname = 'public' and tablename in ('prevention_events', 'event_registrations') and 'aida_agent' = any(roles) and cmd = 'ALL') = 2 as ok`,
+    ));
   checks.push({ name: "I moduli agentici scrivono gli eventi", ok: agentWrite?.ok === true, detail: agentWrite?.ok ? "insert consentito" : "insert negato" });
   const userWrite = await withAgent("community", (q) => q.one<{ events: boolean; regs: boolean }>("select has_table_privilege('authenticated', 'public.prevention_events', 'insert') as events, has_table_privilege('authenticated', 'public.event_registrations', 'insert') as regs"));
   checks.push({ name: "Gli utenti non scrivono direttamente gli eventi", ok: userWrite?.events === false && userWrite?.regs === false, detail: `eventi ${userWrite?.events}, iscrizioni ${userWrite?.regs}` });

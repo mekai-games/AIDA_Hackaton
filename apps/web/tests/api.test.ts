@@ -147,3 +147,81 @@ test("eventi: giorni e orari liberi", async (t) => {
   assert.ok(Array.isArray(slots.items) && slots.items.length > 0);
   for (const s of slots.items) EventSlot.parse(s);
 });
+
+// ───────────── Prenotazione e iscrizione dagli eventi ─────────────
+async function eventoConPosti(token: string, topic: string) {
+  const list = PreventionEventList.parse((await call(`/prevention-events?topic=${topic}`, { token })).data);
+  const ev = list.items.find((e) => e.participation === "posto")!;
+  const d = PreventionEventDetail.parse((await call(`/prevention-events/${ev.id}`, { token })).data);
+  const day = d.days[d.days.length - 1].day;
+  const slots = (await call(`/prevention-events/${ev.id}/slots?day=${day}`, { token })).data.items as { slotId: string; startsAt: string }[];
+  return { ev, slots };
+}
+const attivi = async (token: string, title: string) =>
+  ((await call("/me/appointments", { token })).data.items as { title: string; status: string; startsAt: string }[]).filter(
+    (a) => a.title.toLowerCase().startsWith(title) && !["cancelled", "completed"].includes(a.status),
+  );
+
+test("prenotazione: serve conferma; chi non ha invito ottiene l'appuntamento", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const { ev, slots } = await eventoConPosti(tok.luca, "mammografia");
+  const slot = slots[0];
+  assert.equal((await call(`/me/prevention-events/${ev.id}/book`, { token: tok.luca, body: { slotId: slot.slotId } })).status, 400);
+  const r = await call(`/me/prevention-events/${ev.id}/book`, { token: tok.luca, body: { slotId: slot.slotId, confirm: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.appointment.startsAt, slot.startsAt);
+  const mine = await attivi(tok.luca, "mammografia");
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].startsAt, slot.startsAt);
+});
+
+test("prenotazione: posto conteso, una sola riesce", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const { ev, slots } = await eventoConPosti(tok.luca, "mammografia");
+  const slot = slots[slots.length - 1];
+  const res = await Promise.all(
+    [tok.luca, tok.giulia].map((token) => call(`/me/prevention-events/${ev.id}/book`, { token, body: { slotId: slot.slotId, confirm: true } })),
+  );
+  assert.deepEqual(res.map((r) => r.status).sort(), [200, 409]);
+});
+
+test("prenotazione: chi è invitata sposta l'appuntamento dell'invito", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const prima = await attivi(tok.giulia, "screening cervicale");
+  assert.equal(prima.length, 1);
+  const { ev, slots } = await eventoConPosti(tok.giulia, "cervicale");
+  const slot = slots[0];
+  const r = await call(`/me/prevention-events/${ev.id}/book`, { token: tok.giulia, body: { slotId: slot.slotId, confirm: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const dopo = await attivi(tok.giulia, "screening cervicale");
+  assert.equal(dopo.length, 1);
+  assert.equal(dopo[0].startsAt, slot.startsAt);
+});
+
+test("prenotazione: per conto di chi non ha delegato → rifiutata", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const { ev, slots } = await eventoConPosti(tok.luca, "mammografia");
+  const r = await call(`/me/prevention-events/${ev.id}/book`, {
+    token: tok.luca,
+    headers: { "x-aida-subject": "a1da0000-0000-4000-8000-0000000000a2" },
+    body: { slotId: slots[0].slotId, confirm: true },
+  });
+  assert.ok([403, 404].includes(r.status), `status ${r.status}`);
+});
+
+test("iscrizione: si iscrive e annulla, il conteggio torna", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const list = PreventionEventList.parse((await call("/prevention-events?topic=cuore", { token: tok.luca })).data);
+  const ev = list.items.find((e) => e.participation === "iscrizione")!;
+  if (ev.me.registered) await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, method: "DELETE" });
+  const base = PreventionEventDetail.parse((await call(`/prevention-events/${ev.id}`, { token: tok.luca })).data).availability.registered!;
+  const r = await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, body: {} });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const dopo = PreventionEventDetail.parse((await call(`/prevention-events/${ev.id}`, { token: tok.luca })).data);
+  assert.equal(dopo.availability.registered, base + 1);
+  assert.equal(dopo.me.registered, true);
+  assert.equal((await call(`/me/prevention-events/${ev.id}/register`, { token: tok.luca, method: "DELETE" })).status, 200);
+  const fine = PreventionEventDetail.parse((await call(`/prevention-events/${ev.id}`, { token: tok.luca })).data);
+  assert.equal(fine.availability.registered, base);
+  assert.equal(fine.me.registered, false);
+});

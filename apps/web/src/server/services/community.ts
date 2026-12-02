@@ -112,14 +112,3 @@ export async function unlinkAssociation(q: Q, citizenId: string, associationId: 
   });
 }
 
-export async function joinActivity(q: Q, citizenId: string, activityId: string, actor: { id: string }) {
-  return track(q, "community", "partecipa_attivita", { activityId }, async () => {
-    const a = await q.one<{ id: string; title: string; association_id: string | null; starts_at: string; capacity: number | null }>("select e.id, e.title, s.id as association_id, e.starts_at, e.capacity from prevention_events e left join associations s on s.organization_id = e.organization_id where e.id = $1 and e.status = 'published'", [activityId]);
-    if (!a) throw notFound("Attività");
-    const n = await q.one<{ n: number }>("select count(*)::int n from event_registrations where event_id = $1 and status = 'attiva'", [activityId]);
-    if (a.capacity && (n?.n ?? 0) >= a.capacity) throw conflict("Posti esauriti per questa attività.");
-    await q.all("insert into event_registrations (event_id, citizen_id, created_by) values ($1,$2,$3) on conflict (event_id, citizen_id) do update set status = 'attiva', updated_at = now()", [activityId, citizenId, actor.id]);
-    await emit(q, { type: "activity.joined", summary: `Iscrizione a «${a.title}» (${dayShort(a.starts_at)})`, agents: ["community"], actorKind: "citizen", actorId: actor.id, citizenId, associationId: a.association_id, payload: { activityId } });
-    return { activityId, joined: true };
-  });
-}

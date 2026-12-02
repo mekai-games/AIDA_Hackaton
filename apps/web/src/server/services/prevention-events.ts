@@ -1,7 +1,10 @@
 import "server-only";
 import { claimsFor, type SessionUser } from "../auth";
 import { withAgent, withUser } from "../db";
-import { notFound } from "../errors";
+import { badRequest, conflict, forbidden, notFound } from "../errors";
+import { emit, track } from "../events";
+import { bookSlot } from "./scheduling";
+import { getAppointment } from "./personal";
 import { dayLong, timeShort, whenLong } from "../util";
 import type { Subject } from "./personal";
 
@@ -142,4 +145,94 @@ export async function eventSlots(user: SessionUser, id: string, day: string) {
     ),
   );
   return rows.map((r) => ({ slotId: r.id, startsAt: new Date(r.starts_at).toISOString(), label: timeShort(r.starts_at) }));
+}
+
+// ───────────── Prenotazione e iscrizione ─────────────
+
+/** Prenota un orario di un evento con posti: con conferma esplicita, per sé o per una persona assistita con delega. */
+export async function bookEvent(user: SessionUser, eventId: string, slotId: string, subject: Subject) {
+  if (!subject.isSelf && !subject.scopes.includes("appuntamenti_gestire")) throw forbidden("La delega non consente di prenotare appuntamenti.");
+  const ok = await withUser(claimsFor(user), (q) =>
+    q.one<{ id: string }>(
+      "select s.id from slots s join prevention_events e on e.id = s.event_id where s.id = $1 and e.id = $2 and e.status = 'published' and e.participation = 'posto'",
+      [slotId, eventId],
+    ),
+  );
+  if (!ok) throw badRequest("Questo orario non appartiene all'evento.");
+  const out = await withAgent("scheduling", (q) =>
+    bookSlot(q, subject.citizenId, slotId, subject.isSelf ? "app" : "delegato", { kind: subject.isSelf ? "citizen" : "delegate", id: user.id }, { from: "navigator" }),
+  );
+  return { appointment: (await getAppointment(user, out.appointmentId, subject)).appt, moved: out.moved };
+}
+
+interface RegEvent { id: string; title: string; participation: string; status: string; ends_at: Date; capacity: number | null; organization_id: string; association_id: string | null }
+
+async function regEvent(user: SessionUser, eventId: string) {
+  const ev = await withUser(claimsFor(user), (q) =>
+    q.one<RegEvent>(
+      "select e.id, e.title, e.participation, e.status, e.ends_at, e.capacity, e.organization_id, a.id as association_id from prevention_events e left join associations a on a.organization_id = e.organization_id where e.id = $1",
+      [eventId],
+    ),
+  );
+  if (!ev) throw notFound("Evento");
+  return ev;
+}
+
+/** Iscrizione a un evento: il contatto arriva all'organizzatore solo con consenso esplicito (shareContact). */
+export async function registerEvent(user: SessionUser, eventId: string, subject: Subject, shareContact: boolean) {
+  if (!subject.isSelf && !subject.scopes.includes("supporto_richiedere")) throw forbidden("La delega non consente di iscrivere la persona.");
+  const ev = await regEvent(user, eventId);
+  if (ev.participation !== "iscrizione") throw badRequest("Per questo evento non serve iscriversi.");
+  if (ev.status !== "published" || new Date(ev.ends_at).getTime() < Date.now()) throw conflict("L'evento non accetta più iscrizioni.");
+  await withAgent("community", (q) =>
+    track(q, "community", "iscrizione_evento", { eventId }, async () => {
+      // Lock sulla riga dell'evento: le iscrizioni simultanee non superano la capienza.
+      await q.all("select id from prevention_events where id = $1 for update", [eventId]);
+      const already = await q.one<{ status: string }>("select status from event_registrations where event_id = $1 and citizen_id = $2", [eventId, subject.citizenId]);
+      if (already?.status !== "attiva" && ev.capacity != null) {
+        const n = await q.one<{ n: number }>("select count(*)::int as n from event_registrations where event_id = $1 and status = 'attiva'", [eventId]);
+        if ((n?.n ?? 0) >= ev.capacity) throw conflict("Posti esauriti per questo evento.");
+      }
+      await q.all(
+        `insert into event_registrations (event_id, citizen_id, status, share_contact, created_by) values ($1, $2, 'attiva', $3, $4)
+         on conflict (event_id, citizen_id) do update set status = 'attiva', share_contact = excluded.share_contact, updated_at = now()`,
+        [eventId, subject.citizenId, shareContact, user.id],
+      );
+      await emit(q, {
+        type: "prevention_event.registered",
+        summary: `Nuova iscrizione a «${ev.title}»${shareContact ? " (contatto condiviso)" : ""}`,
+        agents: ["community"],
+        actorKind: subject.isSelf ? "citizen" : "delegate",
+        actorId: user.id,
+        citizenId: subject.citizenId,
+        organizationId: ev.organization_id,
+        associationId: ev.association_id,
+        payload: { eventId, shareContact },
+      });
+    }),
+  );
+  return { eventId, registered: true };
+}
+
+export async function unregisterEvent(user: SessionUser, eventId: string, subject: Subject) {
+  if (!subject.isSelf && !subject.scopes.includes("supporto_richiedere")) throw forbidden("La delega non consente di modificare le iscrizioni.");
+  const ev = await regEvent(user, eventId);
+  await withAgent("community", (q) =>
+    track(q, "community", "annulla_iscrizione", { eventId }, async () => {
+      const r = await q.all("update event_registrations set status = 'annullata', updated_at = now() where event_id = $1 and citizen_id = $2 and status = 'attiva' returning event_id", [eventId, subject.citizenId]);
+      if (!r.length) return;
+      await emit(q, {
+        type: "prevention_event.unregistered",
+        summary: `Iscrizione annullata a «${ev.title}»`,
+        agents: ["community"],
+        actorKind: subject.isSelf ? "citizen" : "delegate",
+        actorId: user.id,
+        citizenId: subject.citizenId,
+        organizationId: ev.organization_id,
+        associationId: ev.association_id,
+        payload: { eventId },
+      });
+    }),
+  );
+  return { eventId, registered: false };
 }

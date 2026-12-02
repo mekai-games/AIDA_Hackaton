@@ -118,6 +118,9 @@ alter table public.event_registrations enable row level security;
 grant select on public.prevention_events, public.event_registrations to authenticated;
 grant select, insert, update, delete on public.prevention_events, public.event_registrations to aida_agent;
 revoke all on public.prevention_events, public.event_registrations from anon;
+-- Come per le altre tabelle pubbliche (0003): i moduli agentici scrivono, dopo i controlli del livello di servizio.
+create policy prevention_events_agent_all on public.prevention_events for all to aida_agent using (true) with check (true);
+create policy event_registrations_agent_all on public.event_registrations for all to aida_agent using (true) with check (true);
 
 -- L'organizzazione dell'utente: l'ente (operatori) o l'ente dell'associazione (referenti).
 create or replace function aida.user_org() returns uuid

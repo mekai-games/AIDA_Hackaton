@@ -211,7 +211,7 @@ export const ROUTES = {
     "GET /me", "GET /me/today", "GET /me/pathways", "GET /me/appointments", "GET /me/appointments/{id}", "POST /me/appointments/{id}/confirm",
     "GET /me/appointments/{id}/alternatives", "POST /me/appointments/{id}/reschedule", "POST /me/appointments/{id}/reminder", "GET /me/appointments/{id}/calendar",
     "GET /me/documents", "GET /me/documents/{id}", "GET /me/association", "POST /me/association/link", "POST /me/association/unlink",
-    "GET|POST /me/support-requests", "POST /me/activities/{id}/join", "GET /me/profile", "PATCH /me/preferences", "GET|POST /me/delegates", "DELETE /me/delegates/{id}",
+    "GET|POST /me/support-requests", "POST /me/prevention-events/{id}/book", "POST|DELETE /me/prevention-events/{id}/register", "GET /me/profile", "PATCH /me/preferences", "GET|POST /me/delegates", "DELETE /me/delegates/{id}",
     "POST /me/consents/{id}/revoke", "GET /me/notifications", "POST /me/notifications/{id}/read", "POST /me/notifications/read-all", "GET /me/sync",
     "POST /assistant/messages", "POST /assistant/actions/{id}",
     "GET /prevention-events?topic=", "GET /prevention-events/{id}", "GET /prevention-events/{id}/slots?day=",
