@@ -1,6 +1,6 @@
 "use client";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { BarChart3, ChevronsLeft, ChevronsRight, LogOut, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronsLeft, ChevronsRight, LogOut, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -156,6 +156,18 @@ function Frame({ user, staff, children }: { user: { name: string; role: string }
             );
           })}
         </nav>
+
+        <div className={cn("px-3 pb-2", collapsed && "px-2")}>
+          <Link
+            href="/"
+            title={collapsed ? "Torna al sito" : undefined}
+            aria-label={collapsed ? "Torna al sito" : undefined}
+            className={cn("group flex h-10 items-center gap-2.5 rounded-control px-3 text-[13.5px] text-ink-3 transition-colors hover:bg-calm hover:text-ink", collapsed && "justify-center px-0")}
+          >
+            <ArrowLeft className="size-4 shrink-0 transition-transform duration-200 group-hover:-translate-x-0.5" />
+            {!collapsed && <span className="whitespace-nowrap">Torna al sito</span>}
+          </Link>
+        </div>
 
         <PresenzaLaterale collapsed={collapsed} staff={staff} />
 
