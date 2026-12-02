@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { Atkinson_Hyperlegible_Next, Fraunces } from "next/font/google";
+import { SenzaBadgeSviluppo } from "@/components/SenzaBadgeSviluppo";
 import "@/styles/globals.css";
 
 /**
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body className="min-h-dvh font-sans">{children}</body>
+      <body className="min-h-dvh font-sans">
+        {children}
+        {process.env.NODE_ENV === "development" && <SenzaBadgeSviluppo />}
+      </body>
     </html>
   );
 }
