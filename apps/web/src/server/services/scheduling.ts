@@ -4,7 +4,9 @@ import { env } from "../env";
 import { badRequest, conflict, notFound } from "../errors";
 import { audit, emit, notifyCitizen, track } from "../events";
 import type { AgentKey } from "../agents/registry";
-import { dayShort, PROGRAM_SHORT, romeParts, romeWeekday, timeShort, whenLong } from "../util";
+import { dayShort, EVENT_TOPIC_LABEL, PROGRAM_SHORT, romeParts, romeWeekday, timeShort, whenLong } from "../util";
+
+const SCREENING = ["mammografia", "cervicale"];
 import { syncScreeningPathway } from "./pathway";
 
 /** Scheduling Agent: disponibilità, conferme, spostamenti, disdette, promemoria. Esegue come `aida_agent`. */
@@ -241,7 +243,7 @@ export async function bookSlot(q: Q, citizenId: string, slotId: string, via: Via
       [slotId],
     );
     if (!slot) throw badRequest("Posto non trovato.");
-    if (!["mammografia", "cervicale"].includes(slot.program)) throw badRequest("Questo posto non si prenota dall'app.");
+    if (slot.program === "visita") throw badRequest("Questo posto non si prenota dall'app.");
     if (slot.status !== "free") throw conflict("Questo posto non è più disponibile. Scegli un altro orario.");
     if (new Date(slot.starts_at).getTime() < Date.now() + 3600e3) throw badRequest("Il posto scelto è troppo vicino o già passato.");
 
@@ -254,7 +256,7 @@ export async function bookSlot(q: Q, citizenId: string, slotId: string, via: Via
     const existing = await q.one<{ id: string }>(
       `select a.id from appointments a left join slots sl on sl.id = a.slot_id
        where a.citizen_id = $1 and a.status not in ('cancelled', 'completed') and a.starts_at > now()
-         and coalesce(sl.program, case when a.title ilike 'mammografia%' then 'mammografia' else 'cervicale' end) = $2
+         and coalesce(sl.program, case when a.kind <> 'screening' then a.kind when a.title ilike 'mammografia%' then 'mammografia' else 'cervicale' end) = $2
        order by (a.invitation_id is not distinct from $3::uuid) desc, a.starts_at limit 1`,
       [citizenId, slot.program, inv?.id ?? null],
     );
@@ -267,17 +269,17 @@ export async function bookSlot(q: Q, citizenId: string, slotId: string, via: Via
     if (!taken.length) throw conflict("Questo posto è appena stato occupato. Scegli un altro orario.");
     const appt = await q.one<{ id: string }>(
       `insert into appointments (citizen_id, invitation_id, organization_id, site_id, slot_id, title, kind, starts_at, duration_min, status, confirmed_at, confirmed_via)
-       values ($1, $2, $3, $4, $5, $6, 'screening', $7, $8, 'confirmed', now(), $9) returning id`,
-      [citizenId, inv?.id ?? null, slot.organization_id, slot.site_id, slot.id, PROGRAM_SHORT[slot.program], slot.starts_at, slot.duration_min, via],
+       values ($1, $2, $3, $4, $5, $6, $10, $7, $8, 'confirmed', now(), $9) returning id`,
+      [citizenId, inv?.id ?? null, slot.organization_id, slot.site_id, slot.id, PROGRAM_SHORT[slot.program] ?? EVENT_TOPIC_LABEL[slot.program] ?? slot.program, slot.starts_at, slot.duration_min, via, SCREENING.includes(slot.program) ? "screening" : "prestazione"],
     );
     if (inv) await q.all("update invitations set status = 'confermato', updated_at = now() where id = $1", [inv.id]);
     const who = await q.one<{ first_name: string; last_name: string }>("select first_name, last_name from citizens where id = $1", [citizenId]);
     await audit(q, { entity: "appointment", entityId: appt!.id, action: "prenotazione", field: "status", before: null, after: { startsAt: slot.starts_at, site: slot.name }, actorKind: actor.kind, actorId: actor.id, organizationId: slot.organization_id, reason: VIA_LABEL[via] });
-    await notifyCitizen(q, citizenId, { kind: "appuntamento_nuovo", title: "Appuntamento prenotato", body: `${PROGRAM_SHORT[slot.program]}: ${whenLong(slot.starts_at)}, ${slot.name}.`, refType: "appointment", refId: appt!.id });
+    await notifyCitizen(q, citizenId, { kind: "appuntamento_nuovo", title: "Appuntamento prenotato", body: `${PROGRAM_SHORT[slot.program] ?? EVENT_TOPIC_LABEL[slot.program] ?? slot.program}: ${whenLong(slot.starts_at)}, ${slot.name}.`, refType: "appointment", refId: appt!.id });
     await syncScreeningPathway(q, citizenId);
     await emit(q, {
       type: "appointment.confirmed",
-      summary: `${who?.first_name ?? "Una persona"} ${who?.last_name?.charAt(0) ?? ""}. ha prenotato ${PROGRAM_SHORT[slot.program].toLowerCase()} · ${whenLong(slot.starts_at)}, ${slot.name} (${VIA_LABEL[via]})`,
+      summary: `${who?.first_name ?? "Una persona"} ${who?.last_name?.charAt(0) ?? ""}. ha prenotato ${(PROGRAM_SHORT[slot.program] ?? EVENT_TOPIC_LABEL[slot.program] ?? slot.program).toLowerCase()} · ${whenLong(slot.starts_at)}, ${slot.name} (${VIA_LABEL[via]})`,
       agents: [opts.from ?? "orchestrator", "scheduling"].filter((x, i, arr) => arr.indexOf(x) === i) as AgentKey[],
       actorKind: actor.kind,
       actorId: actor.id,

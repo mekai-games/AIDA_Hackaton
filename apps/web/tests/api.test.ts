@@ -360,3 +360,39 @@ test("revisione: annullare un evento con posti annulla gli appuntamenti e chiude
   const rest = (await call(`/prevention-events/${c.data.id}/slots?day=${day}`, { token: tok.operatore })).data.items;
   assert.equal(rest.length, 0, "nessun posto libero resta su un evento annullato");
 });
+
+// ───────────── Eventi più generici ─────────────
+test("generico: un evento online si pubblica senza posizione e mostra il collegamento", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const c = await call("/prevention-events", {
+    token: tok.associazione,
+    body: incontro({ topic: "salute_mentale", kind: "online", lat: null, lng: null, placeName: null, address: null, onlineUrl: "https://incontri.example.org/benessere" }),
+  });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  const p = await call(`/prevention-events/${c.data.id}`, { token: tok.associazione, method: "PATCH", body: { status: "published" } });
+  assert.equal(p.status, 200, JSON.stringify(p.data));
+  const list = PreventionEventList.parse((await call("/prevention-events?topic=salute_mentale", { token: tok.luca })).data);
+  const ev = list.items.find((e) => e.id === c.data.id);
+  assert.ok(ev, "l'evento online compare");
+  assert.equal(ev!.place.onlineUrl, "https://incontri.example.org/benessere");
+  assert.equal(ev!.place.lat, null);
+});
+
+test("generico: i posti si prenotano anche per temi diversi dallo screening", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const op = PreventionEventList.parse((await call("/prevention-events?all=1", { token: tok.operatore })).data);
+  const siteId = op.items.find((e) => e.place.siteId)!.place.siteId;
+  const c = await call("/prevention-events", {
+    token: tok.operatore,
+    body: { title: `Vaccinazione antinfluenzale ${Date.now()}`, description: "Open day vaccinale.", topic: "vaccinazioni", kind: "vaccinazione", participation: "posto", startsAt: tra(11, 8), endsAt: tra(11, 13), siteId },
+  });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date(tra(11, 9)));
+  assert.equal((await call(`/prevention-events/${c.data.id}/slots/generate`, { token: tok.operatore, body: { days: [day], from: "09:00", to: "10:00", durationMin: 15 } })).data.created, 4);
+  await call(`/prevention-events/${c.data.id}`, { token: tok.operatore, method: "PATCH", body: { status: "published" } });
+  const slots = (await call(`/prevention-events/${c.data.id}/slots?day=${day}`, { token: tok.luca })).data.items as { slotId: string; startsAt: string }[];
+  const b = await call(`/me/prevention-events/${c.data.id}/book`, { token: tok.luca, body: { slotId: slots[0].slotId, confirm: true } });
+  assert.equal(b.status, 200, JSON.stringify(b.data));
+  assert.equal(b.data.appointment.startsAt, slots[0].startsAt);
+  assert.match(b.data.appointment.title, /Vaccinazioni/);
+});

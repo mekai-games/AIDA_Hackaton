@@ -84,7 +84,19 @@ struct EventDetailView: View {
 
     // MARK: Luogo
 
-    private var luogo: some View {
+    @ViewBuilder private var luogo: some View {
+        if let url = e.onlineURL {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Evento online", systemImage: "video").font(AidaFont.gruppo).foregroundStyle(AidaColor.text)
+                Link(destination: url) { Label("Apri il collegamento", systemImage: "arrow.up.right.square") }
+                    .buttonStyle(AidaSecondaryButtonStyle())
+            }
+        } else {
+            luogoFisico
+        }
+    }
+
+    private var luogoFisico: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.place.name).font(AidaFont.gruppo).foregroundStyle(AidaColor.text).fixedSize(horizontal: false, vertical: true)

@@ -7,7 +7,7 @@ import { audit, emit, notifyCitizen, track } from "../events";
 import { syncScreeningPathway } from "./pathway";
 import { bookSlot } from "./scheduling";
 import { getAppointment } from "./personal";
-import { dayLong, romeDate, timeShort, whenLong } from "../util";
+import { dayLong, EVENT_KIND_LABEL, EVENT_TOPIC_LABEL, romeDate, timeShort, whenLong } from "../util";
 import type { Subject } from "./personal";
 
 /**
@@ -16,24 +16,9 @@ import type { Subject } from "./personal";
  * sono aggregati e si leggono come modulo agentico, senza esporre chi si è iscritto.
  */
 
-export const TOPIC_LABEL: Record<string, string> = {
-  mammografia: "Mammografia",
-  cervicale: "Pap test e HPV test",
-  colon: "Colon-retto",
-  vaccinazioni: "Vaccinazioni",
-  cuore: "Cuore e pressione",
-  stili_di_vita: "Stili di vita",
-  generale: "Prevenzione in generale",
-};
+export const TOPIC_LABEL = EVENT_TOPIC_LABEL;
 export const TOPICS = Object.keys(TOPIC_LABEL);
-
-export const KIND_LABEL: Record<string, string> = {
-  esame: "Esame",
-  informativa: "Incontro informativo",
-  incontro: "Incontro",
-  accompagnamento: "Accompagnamento",
-  sportello: "Sportello",
-};
+export const KIND_LABEL = EVENT_KIND_LABEL;
 
 /** I posti si prenotano fino a un'ora prima. */
 const SLOT_FREE = "s.status = 'free' and s.starts_at > now() + interval '1 hour'";
@@ -41,14 +26,14 @@ const SLOT_FREE = "s.status = 'free' and s.starts_at > now() + interval '1 hour'
 interface EventRow {
   id: string; title: string; description: string; audience: string | null; topic: string; kind: string; participation: string; status: string;
   starts_at: Date; ends_at: Date; organization_id: string; org_name: string; org_kind: string; association_id: string | null; campaign_id: string | null;
-  place_name: string; address: string | null; lat: number | null; lng: number | null; capacity: number | null; site_id: string | null;
+  place_name: string; address: string | null; lat: number | null; lng: number | null; capacity: number | null; site_id: string | null; online_url: string | null;
   free_slots: number; me_registered: boolean; me_appointment: string | null;
 }
 
 const EVENT_SQL = `
   select e.id, e.title, e.description, e.audience, e.topic, e.kind, e.participation, e.status, e.starts_at, e.ends_at,
          e.organization_id, o.name as org_name, o.kind as org_kind, a.id as association_id, e.campaign_id,
-         e.place_name, e.address, e.lat, e.lng, e.capacity, e.site_id,
+         e.place_name, e.address, e.lat, e.lng, e.capacity, e.site_id, e.online_url,
          (select count(*)::int from slots s where s.event_id = e.id and ${SLOT_FREE}) as free_slots,
          ($1::uuid is not null and exists (select 1 from event_registrations r where r.event_id = e.id and r.citizen_id = $1::uuid and r.status = 'attiva')) as me_registered,
          (select ap.id from appointments ap join slots s on s.id = ap.slot_id
@@ -90,7 +75,7 @@ function toView(r: EventRow, registered: number) {
     dateLabel: multiDay ? `Fino a ${dayLong(r.ends_at)}` : whenLong(r.starts_at),
     organizer: { id: r.organization_id, name: r.org_name, kind: r.org_kind as "asl" | "association" | "platform", associationId: r.association_id },
     campaignId: r.campaign_id,
-    place: { name: r.place_name, address: r.address, lat: r.lat, lng: r.lng, siteId: r.site_id },
+    place: { name: r.place_name, address: r.address, lat: r.lat, lng: r.lng, siteId: r.site_id, onlineUrl: r.online_url },
     availability: { available, freeSlots: free, registered: reg, capacity: r.participation === "iscrizione" ? r.capacity : null, label },
     me: { registered: r.me_registered, appointmentId: r.me_appointment },
   };
@@ -257,6 +242,7 @@ export async function unregisterEvent(user: SessionUser, eventId: string, subjec
 export interface EventInputT {
   title: string; description: string; audience?: string | null; topic: string; kind: string; participation: string; startsAt: string; endsAt: string;
   siteId?: string | null; placeName?: string | null; address?: string | null; lat?: number | null; lng?: number | null; capacity?: number | null; campaignId?: string | null;
+  onlineUrl?: string | null;
 }
 
 /** Organizzazione per cui l'utente agisce: l'ente (operatori) o l'ente dell'associazione (referenti). */
@@ -269,29 +255,30 @@ async function actingOrg(user: SessionUser): Promise<{ orgId: string; staff: boo
   throw forbidden("Solo un ente o un'associazione può organizzare eventi.");
 }
 
-interface StoredEvent { id: string; organization_id: string; status: string; participation: string; topic: string; site_id: string | null; lat: number | null; lng: number | null; title: string; starts_at: Date; ends_at: Date; campaign_id: string | null }
+interface StoredEvent { id: string; organization_id: string; status: string; participation: string; topic: string; site_id: string | null; lat: number | null; lng: number | null; online_url: string | null; title: string; starts_at: Date; ends_at: Date; campaign_id: string | null }
+type Place = { name: string; address: string | null; lat: number | null; lng: number | null; onlineUrl: string | null };
 
 /** Applica le regole di un evento (iter, sede, campagna, coordinate) e restituisce i valori da salvare. */
 async function validated(user: SessionUser, org: { orgId: string; staff: boolean }, i: EventInputT) {
   if (new Date(i.endsAt).getTime() < new Date(i.startsAt).getTime()) throw badRequest("La fine deve essere dopo l'inizio.");
   if (i.participation === "posto") {
-    if (!org.staff) throw forbidden("Gli eventi con posti di esame li organizza l'ente sanitario.");
-    if (!["mammografia", "cervicale"].includes(i.topic)) throw badRequest("I posti si prenotano solo per mammografia e screening cervicale.");
-    if (!i.siteId) throw badRequest("Per un evento con posti serve la sede.");
+    if (!org.staff) throw forbidden("Gli eventi con orari da prenotare li organizza un ente con sedi proprie.");
+    if (!i.siteId) throw badRequest("Per un evento con orari da prenotare serve una sede dell'ente.");
   }
   if (i.campaignId) {
     if (!org.staff) throw forbidden("Solo l'ente che gestisce la campagna può legarle un evento.");
     const c = await withUser(claimsFor(user), (q) => q.one<{ organization_id: string }>("select organization_id from prevention_campaigns where id = $1", [i.campaignId]));
     if (!c || c.organization_id !== org.orgId) throw forbidden("La campagna non è del tuo ente.");
   }
-  let place = { name: i.placeName ?? null, address: i.address ?? null, lat: i.lat ?? null, lng: i.lng ?? null };
+  const onlineUrl = i.onlineUrl?.trim() || null;
+  let place = { name: i.placeName?.trim() || (onlineUrl ? "Online" : null), address: i.address ?? null, lat: i.lat ?? null, lng: i.lng ?? null, onlineUrl };
   if (i.siteId) {
     const s = await withUser(claimsFor(user), (q) => q.one<{ name: string; address: string; lat: number | null; lng: number | null; organization_id: string }>("select name, address, lat, lng, organization_id from sites where id = $1", [i.siteId]));
     if (!s || s.organization_id !== org.orgId) throw badRequest("Sede non valida.");
-    place = { name: i.placeName || s.name, address: i.address || s.address, lat: i.lat ?? s.lat, lng: i.lng ?? s.lng };
+    place = { name: i.placeName || s.name, address: i.address || s.address, lat: i.lat ?? s.lat, lng: i.lng ?? s.lng, onlineUrl };
   }
-  if (!place.name) throw badRequest("Indica il luogo dell'evento.");
-  return place as { name: string; address: string | null; lat: number | null; lng: number | null };
+  if (!place.name) throw badRequest("Indica il luogo dell'evento, oppure il collegamento se è online.");
+  return place as Place;
 }
 
 export async function createPreventionEvent(user: SessionUser, i: EventInputT) {
@@ -300,10 +287,10 @@ export async function createPreventionEvent(user: SessionUser, i: EventInputT) {
   return withAgent("community", (q) =>
     track(q, "community", "crea_evento", { title: i.title }, async () => {
       const row = await q.one<{ id: string }>(
-        `insert into prevention_events (organization_id, campaign_id, topic, kind, title, description, audience, participation, starts_at, ends_at, site_id, place_name, address, lat, lng, capacity, status, created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'draft',$17) returning id`,
+        `insert into prevention_events (organization_id, campaign_id, topic, kind, title, description, audience, participation, starts_at, ends_at, site_id, place_name, address, lat, lng, capacity, online_url, status, created_by)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'draft',$18) returning id`,
         [org.orgId, i.campaignId ?? null, i.topic, i.kind, i.title, i.description ?? "", i.audience ?? null, i.participation, i.startsAt, i.endsAt, i.siteId ?? null,
-         place.name, place.address, place.lat, place.lng, i.participation === "iscrizione" ? (i.capacity ?? null) : null, user.id],
+         place.name, place.address, place.lat, place.lng, i.participation === "iscrizione" ? (i.capacity ?? null) : null, place.onlineUrl, user.id],
       );
       return { id: row!.id };
     }),
@@ -312,7 +299,7 @@ export async function createPreventionEvent(user: SessionUser, i: EventInputT) {
 
 async function ownEvent(user: SessionUser, id: string) {
   const org = await actingOrg(user);
-  const ev = await withUser(claimsFor(user), (q) => q.one<StoredEvent>("select id, organization_id, status, participation, topic, site_id, lat, lng, title, starts_at, ends_at, campaign_id from prevention_events where id = $1", [id]));
+  const ev = await withUser(claimsFor(user), (q) => q.one<StoredEvent>("select id, organization_id, status, participation, topic, site_id, lat, lng, online_url, title, starts_at, ends_at, campaign_id from prevention_events where id = $1", [id]));
   if (!ev) throw notFound("Evento");
   if (ev.organization_id !== org.orgId) throw forbidden("Solo chi organizza l'evento può modificarlo.");
   return { ev, org };
@@ -322,9 +309,13 @@ export async function updatePreventionEvent(user: SessionUser, id: string, patch
   const { ev, org } = await ownEvent(user, id);
   if (ev.status === "cancelled") throw conflict("Un evento annullato non si modifica.");
   const fields = Object.entries(patch).filter(([k, v]) => k !== "status" && v !== undefined).map(([k]) => k);
-  let place: { name: string; address: string | null; lat: number | null; lng: number | null } | null = null;
+  let place: Place | null = null;
   if (fields.length) {
     if (ev.participation === "posto" && patch.participation && patch.participation !== "posto") throw badRequest("L'iter di un evento con posti non si cambia.");
+    if (ev.participation === "posto" && ((patch.topic && patch.topic !== ev.topic) || (patch.siteId !== undefined && patch.siteId !== ev.site_id))) {
+      const n = await withAgent("scheduling", (q) => q.one<{ n: number }>("select count(*)::int as n from slots where event_id = $1", [id]));
+      if ((n?.n ?? 0) > 0) throw badRequest("Tema e sede non si cambiano quando i posti sono già stati creati.");
+    }
     const cur = await withUser(claimsFor(user), (q) => q.one<Record<string, unknown>>("select * from prevention_events where id = $1", [id]));
     const merged: EventInputT = {
       title: (patch.title ?? cur!.title) as string, description: (patch.description ?? cur!.description) as string, audience: (patch.audience !== undefined ? patch.audience : cur!.audience) as string | null,
@@ -334,14 +325,15 @@ export async function updatePreventionEvent(user: SessionUser, id: string, patch
       address: (patch.address !== undefined ? patch.address : cur!.address) as string | null, lat: (patch.lat !== undefined ? patch.lat : cur!.lat) as number | null,
       lng: (patch.lng !== undefined ? patch.lng : cur!.lng) as number | null, capacity: (patch.capacity !== undefined ? patch.capacity : cur!.capacity) as number | null,
       campaignId: (patch.campaignId !== undefined ? patch.campaignId : cur!.campaign_id) as string | null,
+      onlineUrl: (patch.onlineUrl !== undefined ? patch.onlineUrl : cur!.online_url) as string | null,
     };
     place = await validated(user, org, merged);
     await withAgent("community", (q) =>
       q.all(
         `update prevention_events set title=$2, description=$3, audience=$4, topic=$5, kind=$6, participation=$7, starts_at=$8, ends_at=$9, site_id=$10,
-           place_name=$11, address=$12, lat=$13, lng=$14, capacity=$15, campaign_id=$16, updated_at=now() where id=$1`,
+           place_name=$11, address=$12, lat=$13, lng=$14, capacity=$15, campaign_id=$16, online_url=$17, updated_at=now() where id=$1`,
         [id, merged.title, merged.description, merged.audience ?? null, merged.topic, merged.kind, merged.participation, merged.startsAt, merged.endsAt, merged.siteId ?? null,
-         place!.name, place!.address, place!.lat, place!.lng, merged.participation === "iscrizione" ? (merged.capacity ?? null) : null, merged.campaignId ?? null],
+         place!.name, place!.address, place!.lat, place!.lng, merged.participation === "iscrizione" ? (merged.capacity ?? null) : null, merged.campaignId ?? null, place!.onlineUrl],
       ),
     );
   }
@@ -350,7 +342,8 @@ export async function updatePreventionEvent(user: SessionUser, id: string, patch
     if (status === "published") {
       const lat = place ? place.lat : ev.lat;
       const lng = place ? place.lng : ev.lng;
-      if (lat == null || lng == null) throw badRequest("Per pubblicare un evento serve la posizione sulla mappa.");
+      const online = place ? place.onlineUrl : ev.online_url;
+      if ((lat == null || lng == null) && !online) throw badRequest("Per pubblicare serve la posizione sulla mappa (o il collegamento, se l'evento è online).");
     }
     if (status === "draft" && ev.status === "published") throw conflict("Un evento pubblicato si può annullare, non tornare in bozza.");
   }

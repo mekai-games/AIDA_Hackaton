@@ -93,8 +93,8 @@ export const SyncResponse = z.object({ serverTime: z.string(), dataVersion: z.st
 
 // ───────────── Eventi di prevenzione ─────────────
 // Un evento è ciò che si offre (data, luogo, posti); la campagna è come lo si comunica.
-export const Topic = z.enum(["mammografia", "cervicale", "colon", "vaccinazioni", "cuore", "stili_di_vita", "generale"]);
-export const EventKind = z.enum(["esame", "informativa", "incontro", "accompagnamento", "sportello"]);
+export const Topic = z.enum(["mammografia", "cervicale", "colon", "vaccinazioni", "cuore", "diabete", "pelle", "vista_udito", "bocca", "salute_mentale", "stili_di_vita", "generale", "altro"]);
+export const EventKind = z.enum(["esame", "vaccinazione", "informativa", "incontro", "laboratorio", "attivita_fisica", "online", "accompagnamento", "sportello", "altro"]);
 export const Participation = z.enum(["posto", "iscrizione", "libero"]);
 export const EventStatus = z.enum(["draft", "published", "cancelled"]);
 export const PreventionEvent = z.object({
@@ -113,7 +113,7 @@ export const PreventionEvent = z.object({
   dateLabel: z.string(),
   organizer: z.object({ id: z.string().uuid(), name: z.string(), kind: z.enum(["asl", "association", "platform"]), associationId: z.string().uuid().nullable() }),
   campaignId: z.string().uuid().nullable(),
-  place: z.object({ name: z.string(), address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable(), siteId: z.string().uuid().nullable() }),
+  place: z.object({ name: z.string(), address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable(), siteId: z.string().uuid().nullable(), onlineUrl: z.string().nullable() }),
   availability: z.object({ available: z.boolean(), freeSlots: z.number().int().nullable(), registered: z.number().int().nullable(), capacity: z.number().int().nullable(), label: z.string() }),
   me: z.object({ registered: z.boolean(), appointmentId: z.string().uuid().nullable() }),
 });
@@ -144,6 +144,7 @@ export const EventInput = z.object({
   lng: z.number().min(-180).max(180).nullable().optional(),
   capacity: z.number().int().positive().nullable().optional(),
   campaignId: z.string().uuid().nullable().optional(),
+  onlineUrl: z.string().url().regex(/^https?:\/\//).max(500).nullable().optional(),
 });
 /** Modifica parziale: nessun valore predefinito, così un cambio di stato non tocca gli altri campi. */
 export const EventPatch = EventInput.extend({ description: z.string().max(2000).optional() }).partial().extend({ status: EventStatus.optional() });

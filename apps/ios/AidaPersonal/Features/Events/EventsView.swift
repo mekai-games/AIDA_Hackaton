@@ -240,7 +240,7 @@ struct EventsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(e.topicLabel) · \(e.whenShort)").font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.accent)
                     Text(e.title).font(.body.weight(.semibold)).foregroundStyle(AidaColor.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(e.place.name).font(.subheadline).foregroundStyle(AidaColor.textSecondary)
+                    Text(e.onlineURL != nil ? "Online" : e.place.name).font(.subheadline).foregroundStyle(AidaColor.textSecondary)
                     if e.isMine {
                         ParolaStato(testo: e.me.appointmentId != nil ? "Prenotato" : "Ci sei", colore: AidaStatus.confirmed).padding(.top, 2)
                     } else {

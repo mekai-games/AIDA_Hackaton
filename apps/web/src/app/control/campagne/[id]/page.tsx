@@ -3,7 +3,7 @@ import { ArrowLeft, Loader2, Upload } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Cifra } from "@/components/aida/Cifra";
 import { FiloAttesa, FiloCampagna } from "@/components/aida/Filo";
 import { D, E, passo } from "@/components/aida/motion";
@@ -12,7 +12,8 @@ import { BarrierChart, ChannelBars, TrendChart } from "@/components/control/char
 import { MiniAgenda } from "@/components/control/MiniAgenda";
 import { Segmenti } from "@/components/control/Segmenti";
 import { Pagina, useUser } from "@/components/control/Shell";
-import { type ElencoEventi } from "@/components/control/eventi";
+import { type ElencoEventi, type EventoCC } from "@/components/control/eventi";
+import { Avviso } from "@/components/control/Avviso";
 import { EventiElenco } from "@/components/control/EventiElenco";
 import { EventoForm } from "@/components/control/EventoForm";
 import { Button } from "@/components/ui/Button";
@@ -159,8 +160,11 @@ function Importa({ id, onDone, grande = false }: { id: string; onDone: () => voi
 function EventiCampagna({ campaignId, puoGestire }: { campaignId: string; puoGestire: boolean }) {
   const { data, reload } = useApi<ElencoEventi>("/prevention-events?all=1");
   useLiveRefresh(reload, (e) => e.type.startsWith("prevention_event") || e.type.startsWith("appointment"), 900);
-  const [nuovo, setNuovo] = useState(false);
-  const items = (data?.items ?? []).filter((e) => e.campaignId === campaignId);
+  const [modulo, setModulo] = useState<{ evento?: EventoCC } | null>(null);
+  const [avviso, setAvviso] = useState<string | null>(null);
+  const [evidenza, setEvidenza] = useState<string | null>(null);
+  const chiudiAvviso = useCallback(() => setAvviso(null), []);
+  const items = (data?.items ?? []).filter((e) => e.campaignId === campaignId && e.status !== "cancelled");
   return (
     <section className="mt-16" aria-label="Eventi della campagna">
       <div className="flex items-center justify-between gap-4">
@@ -168,10 +172,21 @@ function EventiCampagna({ campaignId, puoGestire }: { campaignId: string; puoGes
           <h2 className="font-display text-[20px] font-semibold tracking-[-0.02em]">Eventi della campagna</h2>
           <p className="mt-1 text-[13.5px] text-ink-3">Ciò che la campagna promuove: chi è invitato e chi li trova sulla mappa prenota dagli stessi posti.</p>
         </div>
-        {puoGestire && <Button variant="secondary" onClick={() => setNuovo(true)}>Nuovo evento</Button>}
+        {puoGestire && <Button variant="secondary" onClick={() => setModulo({})}>Nuovo evento</Button>}
       </div>
-      <div className="mt-4">{data ? <EventiElenco items={items} ownOrg={data.myOrganizationId ?? null} staff onChanged={() => reload(true)} /> : <FiloAttesa righe={2} />}</div>
-      <AnimatePresence>{nuovo && <EventoForm staff sites={data?.sites ?? []} campaignId={campaignId} onClose={() => setNuovo(false)} onSaved={() => { setNuovo(false); reload(true); }} />}</AnimatePresence>
+      <div className="mt-4">
+        {data ? (
+          <EventiElenco items={items} ownOrg={data.myOrganizationId ?? null} staff onChanged={() => reload(true)} onEdit={(e) => setModulo({ evento: e })} onMessage={setAvviso}
+            evidenza={evidenza ? [evidenza] : null} vuoto="Nessun evento legato a questa campagna. Creane uno con «Nuovo evento»." />
+        ) : <FiloAttesa righe={2} />}
+      </div>
+      <AnimatePresence>
+        {modulo && (
+          <EventoForm key={modulo.evento?.id ?? "nuovo"} staff sites={data?.sites ?? []} campaignId={campaignId} evento={modulo.evento} onClose={() => setModulo(null)}
+            onSaved={(id, messaggio) => { setModulo(null); setAvviso(messaggio); setEvidenza(id); reload(true); }} />
+        )}
+      </AnimatePresence>
+      <Avviso testo={avviso} onClose={chiudiAvviso} />
     </section>
   );
 }
