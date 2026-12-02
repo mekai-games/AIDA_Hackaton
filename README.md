@@ -10,9 +10,9 @@ Prototipo di un ecosistema che raggiunge le persone invitate ai programmi di pre
 | Componente | Dove | Cosa fa |
 |---|---|---|
 | **Aida Web** | `apps/web` → `/` | Sito istituzionale: problema, funzionamento, ecosistema, app, rete, accessibilità, sicurezza, visione |
-| **Aida Control Center** | `apps/web` → `/control` | Gestionale per ASL e associazioni: Oggi, Persone, Agenda, Campagne, Rete, Aida dal vivo, Analisi |
+| **Aida Control Center** | `apps/web` → `/control` | Gestionale per ASL e associazioni: Oggi, Persone, Agenda, Eventi (mappa e gestione), Campagne, Rete, Aida dal vivo, Analisi |
 | **Aida Intelligence** | `apps/web/src/server/agents` | 9 moduli agentici in un unico backend orchestrato, con Guardian deterministico |
-| **Aida Personal** | `apps/ios` | App nativa SwiftUI per il cittadino (Oggi, Percorso, Aida, Associazione, Profilo) |
+| **Aida Personal** | `apps/ios` | App nativa SwiftUI per il cittadino (Oggi, Percorso, Aida, Eventi con mappa, Profilo) |
 | **Aida Connect** | pagine `/c/{codice}`, `/d/{codice}`, modulo Associazioni | Rete di supporto: delegati, associazioni, volontari, link senza login |
 | Backend condiviso | `apps/web/src/app/api/v1` + `supabase/migrations` | API REST v1 usate da web e iOS, database unico su Supabase (PostgreSQL con Row Level Security), registro eventi e modifiche, eventi in tempo reale via `NOTIFY` |
 | Contratti | `packages/contracts` | Schemi zod condivisi, usati anche nei test di contratto |
@@ -40,6 +40,10 @@ Tutti i servizi dell'ecosistema (Control Center, API per web e iOS, Aida Intelli
 - **Migrazioni e dati sintetici:** applicati all'avvio dal primo servizio che si collega (lock consultivo: più servizi avviati insieme non si pestano i piedi). Il seme popola solo un database vuoto.
 - **Ruoli:** `authenticated` (utenti, sola lettura filtrata da RLS), `aida_agent` (moduli agentici, niente schema clinico), proprietario (migrazioni, seme). La migrazione `0004_shared_database.sql` toglie i privilegi che Supabase concede di default ad `anon`/`authenticated`: la Data API pubblica non espone nulla.
 - **Senza `DATABASE_URL`:** si usa PostgreSQL incorporato (PGlite, in `apps/web/.data`), utile solo per lavorare offline. Stesse migrazioni, stesso comportamento.
+
+### Eventi di prevenzione
+
+L'evento è ciò che si offre (data, luogo, posti), da qualunque organizzatore: ASL, associazioni, altri enti. La campagna è come lo si comunica (inviti, canali, risultati) e può promuovere più eventi. Nell'app il cittadino parte dal tema (mammografia, Pap test, cuore…), vede gli eventi disponibili sulla mappa e prenota un orario o si iscrive. I posti degli esami sono gli stessi per chi è invitato e per chi arriva dalla mappa. Design: [docs/superpowers/specs/2026-12-02-eventi-prevenzione-design.md](docs/superpowers/specs/2026-12-02-eventi-prevenzione-design.md).
 
 ### Online su Vercel
 
