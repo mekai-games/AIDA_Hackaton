@@ -82,7 +82,10 @@ async function postgresDriver(url: string, listenUrl: string): Promise<Driver> {
     async transaction(fn) {
       const client = await pool.connect();
       try {
-        await client.query("begin");
+        // Una funzione serverless congelata a metà transazione non deve tenere bloccate le tabelle:
+        // Postgres la chiude (e la annulla) dopo 20 secondi di inattività. Per transazione, così vale anche
+        // attraverso il pooler di Supabase, che riusa connessioni aperte con le impostazioni di allora.
+        await client.query("begin; set local idle_in_transaction_session_timeout = '20s'");
         const out = await fn({
           async query(sql, params = []) {
             return (await client.query(sql, params)).rows;
