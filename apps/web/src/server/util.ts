@@ -110,3 +110,33 @@ export const PROGRAM_SHORT: Record<string, string> = {
   giornata: "Giornata di prevenzione",
   visita: "Visita",
 };
+
+/** Temi degli eventi di prevenzione (anche programma dei posti prenotabili). */
+export const EVENT_TOPIC_LABEL: Record<string, string> = {
+  mammografia: "Mammografia",
+  cervicale: "Pap test e HPV test",
+  colon: "Colon-retto",
+  vaccinazioni: "Vaccinazioni",
+  cuore: "Cuore e pressione",
+  diabete: "Diabete",
+  pelle: "Pelle e nei",
+  vista_udito: "Vista e udito",
+  bocca: "Salute della bocca",
+  salute_mentale: "Benessere psicologico",
+  stili_di_vita: "Stili di vita",
+  generale: "Prevenzione in generale",
+  altro: "Altro",
+};
+
+export const EVENT_KIND_LABEL: Record<string, string> = {
+  esame: "Esame",
+  vaccinazione: "Vaccinazione",
+  informativa: "Incontro informativo",
+  incontro: "Incontro",
+  laboratorio: "Laboratorio",
+  attivita_fisica: "Attività fisica",
+  online: "Online",
+  accompagnamento: "Accompagnamento",
+  sportello: "Sportello",
+  altro: "Altro",
+};
