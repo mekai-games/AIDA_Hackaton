@@ -35,23 +35,25 @@ export function flussoDaEvento(e: Pick<LiveEvent, "id" | "type" | "summary" | "a
     }
     case "call.ended":
       return mk(["voice", "aida", "memory"], "chiude la chiamata");
+    case "appointment.completed":
+      if (e.actorKind === "system") return mk(["gestionale", "scheduling", "aida"], "presente");
+    // fallthrough
     case "appointment.confirmed":
     case "appointment.rescheduled":
-    case "appointment.cancelled":
-    case "appointment.completed": {
+    case "appointment.cancelled": {
       const inn = ingresso(p.via);
       const ag = daAgenti(e).filter((n) => n !== "aida" || !inn);
       const core = ag.includes("scheduling") ? ag : [...ag, "scheduling" as Nodo];
       return mk([...(inn ? [inn] : []), ...core, "gestionale"], e.type.endsWith("rescheduled") ? "sposta l'appuntamento" : e.type.endsWith("cancelled") ? "disdice" : e.type.endsWith("completed") ? "presente" : "conferma");
     }
     case "appointment.reminder":
-      return mk(["app", "navigator", "scheduling"], "promemoria");
+      return p.canale === "sms" ? mk(["scheduling", "outreach", "sms"], "promemoria") : mk(["app", "navigator", "scheduling"], "promemoria");
     case "sms.sent":
       return mk([e.actorKind === "operator" ? "operatore" : "aida", "outreach", "sms"], "invia SMS");
     case "link.opened":
       return mk(["sms", "aida"], "link aperto", { tono: "persona" });
     case "barrier.recorded":
-      return mk(["voice", "insight"], "registra il motivo");
+      return p.via === "link" ? mk(["sms", "aida", "insight"], "risponde dal link", { tono: "persona" }) : mk(["voice", "insight"], "registra il motivo");
     case "delegate.added":
       return mk(e.actorKind === "citizen" ? ["app", "navigator", "guardian", "navigator"] : ["voice", "guardian", "community"], "nuovo delegato");
     case "delegate.revoked":
@@ -111,9 +113,11 @@ export function flussoDaEvento(e: Pick<LiveEvent, "id" | "type" | "summary" | "a
       return mk(["operatore", "community", "associazione"], "affida al volontario", { tono: "persona" });
     case "autopilot.status":
       return mk(["operatore", "aida"], "Aida al lavoro", { tono: "persona" });
+    case "campaign.import":
+      if (p.fonte === "gestionale") return mk(["gestionale", "aida", "outreach"], "nuovi inviti");
+    // fallthrough
     case "campaign.created":
     case "campaign.status":
-    case "campaign.import":
       return mk(["operatore", "aida", "outreach"], "campagna");
     default: {
       const ag = daAgenti(e);

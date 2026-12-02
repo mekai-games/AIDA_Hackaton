@@ -55,8 +55,8 @@ export const FIXED = {
   users: { operatore: "a1da0000-0000-4000-8000-000000000101", associazione: "a1da0000-0000-4000-8000-000000000102", admin: "a1da0000-0000-4000-8000-000000000103", giulia: "a1da0000-0000-4000-8000-000000000104", luca: "a1da0000-0000-4000-8000-000000000105" } as Record<string, string>,
 };
 
-const F_NAMES = ["Anna", "Lucia", "Rosa", "Paola", "Franca", "Carla", "Elena", "Teresa", "Silvia", "Laura", "Marta", "Sara", "Chiara", "Daniela", "Patrizia", "Roberta", "Antonella", "Cristina", "Grazia", "Rita", "Giovanna", "Barbara", "Monica", "Simona", "Federica", "Valeria", "Alessandra", "Francesca", "Emanuela", "Ilaria", "Nadia", "Loredana", "Sabrina", "Gabriella", "Angela", "Caterina", "Luisa", "Tiziana", "Marina", "Beatrice"];
-const SURNAMES = ["Bianchi", "Romano", "Colombo", "Ricci", "Marino", "Greco", "Bruno", "Gallo", "Costa", "Fontana", "Caruso", "Mancini", "Lombardi", "Moretti", "Barbieri", "Ferrara", "Santoro", "Rinaldi", "Leone", "Longo", "Gentile", "Martini", "Serra", "Vitale", "Marchetti", "Cattaneo", "Pellegrini", "Palumbo", "Sanna", "Fabbri", "De Luca", "Messina", "Silvestri", "Parisi", "Villa", "Ferri", "Grasso", "Bellini", "Basile", "Riva"];
+export const F_NAMES = ["Anna", "Lucia", "Rosa", "Paola", "Franca", "Carla", "Elena", "Teresa", "Silvia", "Laura", "Marta", "Sara", "Chiara", "Daniela", "Patrizia", "Roberta", "Antonella", "Cristina", "Grazia", "Rita", "Giovanna", "Barbara", "Monica", "Simona", "Federica", "Valeria", "Alessandra", "Francesca", "Emanuela", "Ilaria", "Nadia", "Loredana", "Sabrina", "Gabriella", "Angela", "Caterina", "Luisa", "Tiziana", "Marina", "Beatrice"];
+export const SURNAMES = ["Bianchi", "Romano", "Colombo", "Ricci", "Marino", "Greco", "Bruno", "Gallo", "Costa", "Fontana", "Caruso", "Mancini", "Lombardi", "Moretti", "Barbieri", "Ferrara", "Santoro", "Rinaldi", "Leone", "Longo", "Gentile", "Martini", "Serra", "Vitale", "Marchetti", "Cattaneo", "Pellegrini", "Palumbo", "Sanna", "Fabbri", "De Luca", "Messina", "Silvestri", "Parisi", "Villa", "Ferri", "Grasso", "Bellini", "Basile", "Riva"];
 const FOREIGN = [
   { first: "Ioana", last: "Popescu", lang: "ro" },
   { first: "Fatima", last: "El Amrani", lang: "ar" },
@@ -71,8 +71,8 @@ const FOREIGN = [
   { first: "Rosa", last: "Quispe", lang: "es" },
   { first: "Li", last: "Wang", lang: "zh" },
 ];
-const GP = ["dott.ssa Bellucci", "dott. Ferraro", "dott.ssa Neri", "dott. Galli", "dott.ssa Orlando", "dott. Testa"];
-const PHARMACIES = ["Farmacia Centrale Demo", "Farmacia del Borgo Demo", "Farmacia Est Demo", "Farmacia delle Colline Demo", "Farmacia del Porto Demo"];
+export const GP = ["dott.ssa Bellucci", "dott. Ferraro", "dott.ssa Neri", "dott. Galli", "dott.ssa Orlando", "dott. Testa"];
+export const PHARMACIES = ["Farmacia Centrale Demo", "Farmacia del Borgo Demo", "Farmacia Est Demo", "Farmacia delle Colline Demo", "Farmacia del Porto Demo"];
 
 const ACCOMPANIMENT_PHRASES = [
   "Mio marito non guida più e da sola non ci arrivo.",

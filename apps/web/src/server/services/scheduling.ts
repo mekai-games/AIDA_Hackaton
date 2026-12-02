@@ -307,14 +307,14 @@ export async function cancelAppointment(q: Q, apptId: string, via: Via, actor: A
   });
 }
 
-export async function completeAppointment(q: Q, apptId: string, actor: Actor) {
+export async function completeAppointment(q: Q, apptId: string, actor: Actor, opts: { origin?: "real" | "simulated" } = {}) {
   return track(q, "scheduling", "segna_presentata", { apptId }, async () => {
     const a = await loadAppointment(q, apptId);
     await q.all("update appointments set status='completed', updated_at=now() where id=$1", [a.id]);
     if (a.invitation_id) await q.all("update invitations set status='presentata', updated_at=now() where id=$1", [a.invitation_id]);
     await audit(q, { entity: "appointment", entityId: a.id, action: "presentata", before: a.status, after: "completed", actorKind: actor.kind, actorId: actor.id, organizationId: a.organization_id });
     await syncScreeningPathway(q, a.citizen_id);
-    await emit(q, { type: "appointment.completed", summary: `${a.first_name} ${a.last_name.charAt(0)}. si è presentata all'appuntamento`, agents: ["scheduling"], actorKind: actor.kind, actorId: actor.id, citizenId: a.citizen_id, invitationId: a.invitation_id, organizationId: a.organization_id, payload: { appointmentId: a.id } });
+    await emit(q, { type: "appointment.completed", summary: `${a.first_name} ${a.last_name.charAt(0)}. si è presentata all'appuntamento`, agents: ["scheduling"], actorKind: actor.kind, actorId: actor.id, citizenId: a.citizen_id, invitationId: a.invitation_id, organizationId: a.organization_id, origin: opts.origin ?? "real", payload: { appointmentId: a.id } });
     return { appointmentId: a.id };
   });
 }
