@@ -21,8 +21,11 @@ final class AppSettings {
     var readAloud: Bool { didSet { d.set(readAloud, forKey: "readAloud") } }
     var lastSubjectId: String? { didSet { d.set(lastSubjectId, forKey: "lastSubjectId") } }
 
+    /// Server pubblicato su Vercel (database condiviso su Supabase). Per lo sviluppo locale: Profilo → Server → http://localhost:3000.
+    static let defaultAPIBaseURL = "https://aida-ruby.vercel.app"
+
     private init() {
-        apiBaseURL = d.string(forKey: "apiBaseURL") ?? "http://localhost:3000"
+        apiBaseURL = d.string(forKey: "apiBaseURL") ?? AppSettings.defaultAPIBaseURL
         onboardingCompleted = d.bool(forKey: "onboardingCompleted")
         setupCompleted = d.bool(forKey: "setupCompleted")
         faceIDEnabled = d.bool(forKey: "faceIDEnabled")

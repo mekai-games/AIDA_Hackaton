@@ -137,7 +137,7 @@ struct ProfileView: View {
             }
 
             Section {
-                NavigationLink { DeveloperView() } label: { LabeledContent("Server", value: settings.apiBaseURL.replacingOccurrences(of: "http://", with: "")) }
+                NavigationLink { DeveloperView() } label: { LabeledContent("Server", value: settings.apiBaseURL.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")) }
                 Button("Esci", role: .destructive) { confirmLogout = true }
                     .confirmationDialog("Vuoi uscire da Aida?", isPresented: $confirmLogout, titleVisibility: .visible) {
                         Button("Esci", role: .destructive) { Task { await session.logout() } }
@@ -405,11 +405,11 @@ struct DeveloperView: View {
         @Bindable var settings = settings
         Form {
             Section {
-                TextField("http://localhost:3000", text: $settings.apiBaseURL)
+                TextField(AppSettings.defaultAPIBaseURL, text: $settings.apiBaseURL)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Verifica connessione") { Task { await check() } }
                 if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(AidaColor.textSecondary) }
-            } header: { Text("Server API") } footer: { Text("Il simulatore iOS raggiunge il Mac su localhost. Su un iPhone reale usa l'indirizzo del Mac nella rete locale. L'app non contiene chiavi o segreti del backend.") }
+            } header: { Text("Server API") } footer: { Text("Predefinito: il server online (\(AppSettings.defaultAPIBaseURL)). Per un server sul Mac usa http://localhost:3000 dal simulatore o l'indirizzo del Mac nella rete locale da un iPhone reale. L'app non contiene chiavi o segreti del backend.") }
             Section("Integrazioni del prototipo") {
                 LabeledContent("Notifiche", value: "Locali (APNs non configurato)")
                 LabeledContent("Accesso", value: "Account dimostrativi")

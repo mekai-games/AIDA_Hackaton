@@ -33,8 +33,7 @@ VERCEL="${VERCEL_BIN:-npx --yes vercel@latest}"
 put() {
   local name="$1" value="$2"
   for target in production preview; do
-    $VERCEL env rm "$name" "$target" --yes >/dev/null 2>&1 || true
-    printf '%s' "$value" | $VERCEL env add "$name" "$target" --sensitive >/dev/null
+    printf '%s' "$value" | $VERCEL env add "$name" --environment "$target" --sensitive --force --yes >/dev/null
   done
   echo "✓ $name"
 }
@@ -43,8 +42,7 @@ put DATABASE_URL "$TX_URL"
 
 # Ambiente "development": è quello che `vercel env pull` scarica per chi lavora in locale.
 # Le variabili sensibili non si possono scaricare, quindi qui il valore è cifrato ma leggibile dal team.
-$VERCEL env rm DATABASE_URL development --yes >/dev/null 2>&1 || true
-printf '%s' "$SESSION_URL" | $VERCEL env add DATABASE_URL development >/dev/null
+printf '%s' "$SESSION_URL" | $VERCEL env add DATABASE_URL --environment development --no-sensitive --force --yes >/dev/null
 echo "✓ DATABASE_URL (development, per vercel env pull)"
 put DATABASE_LISTEN_URL "$SESSION_URL"
 put AIDA_JWT_SECRET "$JWT"

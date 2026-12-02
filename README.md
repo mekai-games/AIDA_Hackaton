@@ -69,7 +69,7 @@ npx vercel env pull apps/web/.env.local
 Per aggiornare i segreti su Vercel dal proprio file `~/.mekai-hub/aida.env` (senza stamparli): `bash scripts/vercel-env.sh`. Per pubblicare: `npx vercel deploy --prod`. Lo stream degli eventi del Control Center si chiude ogni ~4,5 minuti (limite delle funzioni) e il browser si ricollega recuperando dal registro gli eventi persi.
 
 - **Control Center:** http://localhost:3000/accesso → account dimostrativi (operatrice ASL Demo, referente Rete Salute Demo, amministratore). Password degli account demo, se serve il form: definita in `apps/web/src/server/seed.ts` (`DEMO_PASSWORD`).
-- **App iOS:** apri `apps/ios/AidaPersonal.xcodeproj`, avvia sul simulatore, accedi come Giulia o Luca (accesso dimostrativo).
+- **App iOS:** apri `apps/ios/AidaPersonal.xcodeproj`, avvia sul simulatore, accedi come Giulia o Luca (accesso dimostrativo). Di default l'app usa il server online (https://aida-ruby.vercel.app); per il server sul Mac: Profilo → Server → `http://localhost:3000`.
 - **Gestionale simulato dell'ente:** http://localhost:3000/gestionale-simulato
 
 **Claude** (Voice Agent, Memory Agent, Care Navigator, Insight Agent): chiave solo lato server in `ANTHROPIC_API_KEY`. In locale, se la variabile manca, viene letta da `AIDA_SECRETS_FILE` (default `~/.mekai-hub/aida.env`), fuori dal repository. Senza chiave ogni modulo usa un **motore a regole dichiarato** e la demo funziona comunque. Modello: `claude-opus-5-5` con fallback lato server in caso di rifiuto.
