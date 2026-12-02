@@ -11,6 +11,9 @@ import { periodo, STATO_CAMPAGNA } from "@/components/control/campagna";
 import { BarrierChart, ChannelBars, TrendChart } from "@/components/control/charts";
 import { Segmenti } from "@/components/control/Segmenti";
 import { Pagina, useUser } from "@/components/control/Shell";
+import { type ElencoEventi } from "@/components/control/eventi";
+import { EventiElenco } from "@/components/control/EventiElenco";
+import { EventoForm } from "@/components/control/EventoForm";
 import { Button } from "@/components/ui/Button";
 import { api, useApi } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live";
@@ -95,6 +98,8 @@ export default function CampaignDetail() {
             </AnimatePresence>
           </section>
 
+          <EventiCampagna campaignId={id} puoGestire={puoGestire && c.status !== "closed"} />
+
           {puoGestire && c.status !== "closed" && (
             <section className="mt-16 max-w-2xl">
               <h2 className="font-display text-[20px] font-semibold tracking-[-0.02em]">Aggiungi persone</h2>
@@ -137,5 +142,26 @@ function Importa({ id, onDone, grande = false }: { id: string; onDone: () => voi
       </label>
       {esito && <p className={cn("mt-3 text-[13.5px]", esito.ok ? "text-ok" : "text-persona-text")}>{esito.testo}</p>}
     </div>
+  );
+}
+
+/** La campagna è la comunicazione; gli eventi sono ciò che promuove (date, luoghi, posti). */
+function EventiCampagna({ campaignId, puoGestire }: { campaignId: string; puoGestire: boolean }) {
+  const { data, reload } = useApi<ElencoEventi>("/prevention-events?all=1");
+  useLiveRefresh(reload, (e) => e.type.startsWith("prevention_event") || e.type.startsWith("appointment"), 900);
+  const [nuovo, setNuovo] = useState(false);
+  const items = (data?.items ?? []).filter((e) => e.campaignId === campaignId);
+  return (
+    <section className="mt-16" aria-label="Eventi della campagna">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-[20px] font-semibold tracking-[-0.02em]">Eventi della campagna</h2>
+          <p className="mt-1 text-[13.5px] text-ink-3">Ciò che la campagna promuove: chi è invitato e chi li trova sulla mappa prenota dagli stessi posti.</p>
+        </div>
+        {puoGestire && <Button variant="secondary" onClick={() => setNuovo(true)}>Nuovo evento</Button>}
+      </div>
+      <div className="mt-4">{data ? <EventiElenco items={items} ownOrg={data.myOrganizationId ?? null} staff onChanged={() => reload(true)} /> : <FiloAttesa righe={2} />}</div>
+      <AnimatePresence>{nuovo && <EventoForm staff sites={data?.sites ?? []} campaignId={campaignId} onClose={() => setNuovo(false)} onSaved={() => { setNuovo(false); reload(true); }} />}</AnimatePresence>
+    </section>
   );
 }

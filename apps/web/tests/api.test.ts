@@ -251,3 +251,61 @@ test("assistente: mostra gli eventi del tema richiesto", async (t) => {
   assert.ok(b.items.length > 0 && b.items.every((e: { topic: string }) => e.topic === "mammografia"));
   for (const e of b.items) PreventionEventList.shape.items.element.parse(e);
 });
+
+// ───────────── Control Center: gestione eventi ─────────────
+const tra = (giorni: number, ore = 10) => {
+  const d = new Date(Date.now() + giorni * 86400e3);
+  d.setUTCHours(ore - 1, 0, 0, 0);
+  return d.toISOString();
+};
+const incontro = (extra: Record<string, unknown> = {}) => ({
+  title: `Incontro di prova ${Date.now()}`, description: "Incontro creato dai test.", topic: "stili_di_vita", kind: "incontro", participation: "iscrizione",
+  startsAt: tra(5, 17), endsAt: tra(5, 19), placeName: "Centro civico di prova", address: "Via di Prova 1", lat: 41.9, lng: 12.5, capacity: 15, ...extra,
+});
+
+test("eventi CC: associazione crea e pubblica un incontro", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const body = incontro();
+  const c = await call("/prevention-events", { token: tok.associazione, body });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  assert.equal((await call(`/prevention-events/${c.data.id}`, { token: tok.associazione, method: "PATCH", body: { status: "published" } })).status, 200);
+  const list = PreventionEventList.parse((await call("/prevention-events?topic=stili_di_vita", { token: tok.luca })).data);
+  const ev = list.items.find((e) => e.id === c.data.id);
+  assert.ok(ev, "l'evento pubblicato compare per i cittadini");
+  assert.equal(ev!.organizer.kind, "association");
+});
+
+test("eventi CC: pubblicare senza coordinate → 400", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const c = await call("/prevention-events", { token: tok.associazione, body: incontro({ lat: null, lng: null }) });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  const p = await call(`/prevention-events/${c.data.id}`, { token: tok.associazione, method: "PATCH", body: { status: "published" } });
+  assert.equal(p.status, 400);
+});
+
+test("eventi CC: associazione non può legare una campagna ASL → 403", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const op = PreventionEventList.parse((await call("/prevention-events?all=1", { token: tok.operatore })).data);
+  const campaignId = op.items.find((e) => e.campaignId)!.campaignId;
+  const c = await call("/prevention-events", { token: tok.associazione, body: incontro({ campaignId }) });
+  assert.equal(c.status, 403);
+});
+
+test("eventi CC: l'ente genera i posti di un open day", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const op = PreventionEventList.parse((await call("/prevention-events?all=1", { token: tok.operatore })).data);
+  const siteId = op.items.find((e) => e.place.siteId && e.topic === "mammografia")!.place.siteId;
+  const c = await call("/prevention-events", {
+    token: tok.operatore,
+    body: { title: `Open day mammografia ${Date.now()}`, description: "Open day dei test.", topic: "mammografia", kind: "esame", participation: "posto", startsAt: tra(7, 8), endsAt: tra(7, 13), siteId },
+  });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date(tra(7, 9)));
+  const g = await call(`/prevention-events/${c.data.id}/slots/generate`, { token: tok.operatore, body: { days: [day], from: "09:00", to: "10:00", durationMin: 20 } });
+  assert.equal(g.status, 200, JSON.stringify(g.data));
+  assert.equal(g.data.created, 3);
+  assert.equal((await call(`/prevention-events/${c.data.id}`, { token: tok.operatore, method: "PATCH", body: { status: "published" } })).status, 200);
+  const d = PreventionEventDetail.parse((await call(`/prevention-events/${c.data.id}`, { token: tok.luca })).data);
+  assert.equal(d.availability.freeSlots, 3);
+  assert.equal((await call(`/prevention-events/${c.data.id}/slots/generate`, { token: tok.associazione, body: { days: [day], from: "11:00", to: "12:00", durationMin: 20 } })).status, 403);
+});

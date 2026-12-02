@@ -113,13 +113,17 @@ export const PreventionEvent = z.object({
   dateLabel: z.string(),
   organizer: z.object({ id: z.string().uuid(), name: z.string(), kind: z.enum(["asl", "association", "platform"]), associationId: z.string().uuid().nullable() }),
   campaignId: z.string().uuid().nullable(),
-  place: z.object({ name: z.string(), address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable() }),
+  place: z.object({ name: z.string(), address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable(), siteId: z.string().uuid().nullable() }),
   availability: z.object({ available: z.boolean(), freeSlots: z.number().int().nullable(), registered: z.number().int().nullable(), capacity: z.number().int().nullable(), label: z.string() }),
   me: z.object({ registered: z.boolean(), appointmentId: z.string().uuid().nullable() }),
 });
 export const PreventionEventList = z.object({
   items: z.array(PreventionEvent),
   topics: z.array(z.object({ key: Topic, label: z.string(), count: z.number().int() })),
+  // Solo per il Control Center (?all=1): sedi dell'ente, per creare eventi con posti.
+  sites: z.array(z.object({ id: z.string().uuid(), name: z.string(), address: z.string(), lat: z.number().nullable(), lng: z.number().nullable() })).optional(),
+  // Solo per il Control Center: l'ente per cui agisce chi chiama (i suoi eventi sono modificabili).
+  myOrganizationId: z.string().uuid().nullable().optional(),
 });
 export const EventSlotDay = z.object({ day: z.string(), label: z.string(), free: z.number().int() });
 export const PreventionEventDetail = PreventionEvent.extend({ days: z.array(EventSlotDay) });
