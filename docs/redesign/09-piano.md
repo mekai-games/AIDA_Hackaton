@@ -1,6 +1,6 @@
 # 9 · Piano di implementazione e verifica
 
-Stato al 1 dicembre: **solo specifiche**. Nessun file dell'applicazione è stato modificato per il redesign. Lo sviluppo parte quando è consentito.
+
 
 ## Cosa non cambia
 
