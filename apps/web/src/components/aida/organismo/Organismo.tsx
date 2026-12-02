@@ -64,8 +64,21 @@ export interface OrganismoProps {
    * Se presente, i pacchetti sostituiscono l'impulso tondo dei flussi e la rete dei collegamenti resta disegnata.
    */
   pacchetti?: Pacchetto[];
+  /** vista rete: operazioni arrivate a ciascun modulo nell'ultimo minuto */
+  carico?: Partial<Record<Nodo, number>>;
   className?: string;
 }
+
+/** Vista rete: i moduli sono schede, il mondo esterno sono porte allineate in colonna (misure sulla tela). */
+const SCHEDA = { w: 168, h: 54, r: 15 };
+const PORTA = { h: 42, sx: 142, dx: 210 };
+const misura = (n: Nodo): { w: number; h: number; r: number } | null => {
+  const t = NODI[n].tipo;
+  if (t === "modulo") return SCHEDA;
+  if (t === "canale") return { w: PORTA.sx, h: PORTA.h, r: PORTA.h / 2 };
+  if (t === "persona" || t === "sistema") return { w: PORTA.dx, h: PORTA.h, r: PORTA.h / 2 };
+  return null;
+};
 
 /** Un'operazione che viaggia da un nodo a un altro (una chiamata di modulo, un messaggio, un esito). */
 export interface Pacchetto {
@@ -80,7 +93,7 @@ export interface Pacchetto {
 }
 
 /** Collegamenti con il mondo esterno, disegnati nella vista rete: chi parla con chi fuori dall'organismo. */
-const CAVI: [Nodo, Nodo][] = [["telefono", "voice"], ["sms", "outreach"], ["app", "navigator"], ["operatore", "aida"], ["associazione", "community"], ["gestionale", "scheduling"], ["aida", "guardian"]];
+const CAVI: [Nodo, Nodo][] = [["telefono", "voice"], ["sms", "outreach"], ["app", "navigator"], ["operatore", "insight"], ["associazione", "community"], ["gestionale", "scheduling"], ["aida", "guardian"]];
 const VELOCITA = 360;
 /** Raggio dell'anello d'arrivo: appena fuori dal segno del nodo, che sta sopra la tela. */
 const ARRIVO: Record<string, number> = { centro: 33, modulo: 38, canale: 25, persona: 25, sistema: 25, membrana: 16 };
@@ -96,6 +109,8 @@ function PacchettoSvg({ k, p }: { k: Pacchetto; p: Palette }) {
   const ang = (Math.atan2(B.y - A.y, B.x - A.x) * 180) / Math.PI;
   const delay = k.ritardo ?? 0;
   const r = ARRIVO[B.tipo] ?? 24;
+  const m = misura(k.a);
+  const arrivo = { duration: 0.7, delay: delay + durata * 0.92, ease: "easeOut" as const };
   return (
     <g>
       <motion.g
@@ -106,7 +121,19 @@ function PacchettoSvg({ k, p }: { k: Pacchetto; p: Palette }) {
         <rect x={-24} y={-1.25} width={17} height={2.5} rx={1.25} fill={colore} opacity={0.3} transform={`rotate(${ang})`} />
         <rect x={-7} y={-4.5} width={14} height={9} rx={2.6} fill={colore} transform={`rotate(${ang})`} style={{ filter: `drop-shadow(0 0 6px ${colore})` }} />
       </motion.g>
-      <motion.circle cx={B.x} cy={B.y} fill="none" stroke={colore} strokeWidth={1.5} initial={{ r, opacity: 0 }} animate={{ r: [r, r + 12], opacity: [0.75, 0] }} transition={{ duration: 0.65, delay: delay + durata * 0.92, ease: "easeOut" }} />
+      {m ? (
+        // L'arrivo allarga il bordo del blocco che riceve, appena fuori dalla scheda o dalla porta.
+        <motion.rect
+          fill="none"
+          stroke={colore}
+          strokeWidth={1.4}
+          initial={{ x: B.x - m.w / 2, y: B.y - m.h / 2, width: m.w, height: m.h, rx: m.r, opacity: 0 }}
+          animate={{ x: [B.x - m.w / 2, B.x - m.w / 2 - 9], y: [B.y - m.h / 2, B.y - m.h / 2 - 9], width: [m.w, m.w + 18], height: [m.h, m.h + 18], rx: [m.r, m.r + 9], opacity: [0.8, 0] }}
+          transition={arrivo}
+        />
+      ) : (
+        <motion.circle cx={B.x} cy={B.y} fill="none" stroke={colore} strokeWidth={1.5} initial={{ r, opacity: 0 }} animate={{ r: [r, r + 12], opacity: [0.75, 0] }} transition={arrivo} />
+      )}
     </g>
   );
 }
@@ -150,6 +177,16 @@ function Etichetta({ testo, x, y, tono, delay, statico, p }: { testo: string; x:
   );
 }
 
+/** Vista rete: quanta parte di un tratto dritto sta sotto il blocco da cui parte (Aida, una scheda o una porta). */
+function coperto(n: Nodo, verso: Nodo): number {
+  const dx = NODI[verso].x - NODI[n].x;
+  const dy = NODI[verso].y - NODI[n].y;
+  if (n === "aida") return 36 / (Math.hypot(dx, dy) || 1);
+  const m = misura(n);
+  if (!m) return 0;
+  return Math.min(dx ? m.w / 2 / Math.abs(dx) : Infinity, dy ? m.h / 2 / Math.abs(dy) : Infinity);
+}
+
 function Traccia({ f, statico = false, impulso = true, p }: { f: Flusso; statico?: boolean; impulso?: boolean; p: Palette }) {
   const reduce = useReducedMotion();
   const colore = f.bloccato ? p.corallo : f.tono === "persona" ? p.corallo : p.menta;
@@ -167,8 +204,11 @@ function Traccia({ f, statico = false, impulso = true, p }: { f: Flusso; statico
         const x = attraversamento(a, b);
         const mx = pt.xs[Math.floor(pt.xs.length / 2)] ?? (NODI[a].x + NODI[b].x) / 2;
         const my = pt.ys[Math.floor(pt.ys.length / 2)] ?? (NODI[a].y + NODI[b].y) / 2;
-        const midX = pt.xs.length === 2 ? (pt.xs[0] + pt.xs[1]) / 2 : mx;
-        const midY = pt.ys.length === 2 ? (pt.ys[0] + pt.ys[1]) / 2 : my;
+        // In vista rete (senza impulso) l'etichetta sta a metà del tratto che si vede tra i due blocchi.
+        const dritto = pt.xs.length === 2;
+        const tm = dritto && !impulso ? Math.min(0.85, Math.max(0.15, (coperto(a, b) + 1 - coperto(b, a)) / 2)) : 0.5;
+        const midX = dritto ? pt.xs[0] + (pt.xs[1] - pt.xs[0]) * tm : mx;
+        const midY = dritto ? pt.ys[0] + (pt.ys[1] - pt.ys[0]) * tm : my;
         return (
           <g key={i}>
             <motion.path
@@ -204,11 +244,124 @@ function Traccia({ f, statico = false, impulso = true, p }: { f: Flusso; statico
   );
 }
 
+const posizione = (n: Nodo) => ({ left: `${(NODI[n].x / W) * 100}%`, top: `${(NODI[n].y / H) * 100}%` });
+
+/** Vista rete: scheda di un modulo. Glifo, nome e quante operazioni ha ricevuto nell'ultimo minuto. */
+function SchedaModulo({ n, k, on, attesa, errore, selezionato, regole, carico, onSelect }: { n: Nodo; k: number; on: boolean; attesa: boolean; errore: boolean; selezionato: boolean; regole: boolean; carico: number; onSelect?: (n: Nodo) => void }) {
+  const h = SCHEDA.h * k;
+  const chip = 34 * k;
+  const stato = errore ? "errore" : attesa ? "aspetta una persona" : carico > 0 ? `${carico} al minuto` : "pronto";
+  const punto = errore ? "#F08A80" : attesa ? "#EF9C89" : on ? "#B8D8C5" : carico > 0 ? "rgba(184,216,197,0.55)" : "rgba(230,239,235,0.22)";
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(n)}
+      aria-label={`${NODI[n].nome}: ${stato}${on ? ", al lavoro" : ""}`}
+      aria-pressed={selezionato}
+      style={{
+        ...posizione(n),
+        width: SCHEDA.w * k,
+        height: h,
+        borderRadius: SCHEDA.r * k,
+        gap: 10 * k,
+        paddingLeft: 10 * k,
+        paddingRight: 12 * k,
+        background: on
+          ? "linear-gradient(180deg, rgba(184,216,197,0.17), rgba(184,216,197,0.05)), #133531"
+          : "linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.012)), #0F2724",
+        borderColor: errore ? "#F08A80" : on ? "rgba(184,216,197,0.72)" : selezionato ? "rgba(230,239,235,0.7)" : "rgba(184,216,197,0.15)",
+        boxShadow: on
+          ? "inset 0 1px 0 rgba(255,255,255,0.09), 0 0 0 4px rgba(184,216,197,0.07), 0 0 34px -6px rgba(184,216,197,0.32)"
+          : "inset 0 1px 0 rgba(255,255,255,0.05), 0 16px 30px -20px rgba(0,0,0,0.8)",
+      }}
+      className="group absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center border text-left outline-none transition-[background,border-color,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-aida"
+    >
+      {attesa && <span aria-hidden className="pointer-events-none absolute -inset-[6px] rounded-[20px] border-[1.5px] border-dashed border-[#EF9C89]/80 motion-safe:animate-pulse" />}
+      <span
+        className="grid shrink-0 place-items-center transition-colors duration-300"
+        style={{ width: chip, height: chip, borderRadius: 10 * k, background: on ? "rgba(184,216,197,0.16)" : "rgba(255,255,255,0.045)", boxShadow: "inset 0 0 0 1px rgba(184,216,197,0.12)" }}
+      >
+        <span style={{ opacity: on ? 1 : 0.72 }}><Glifo nodo={n} attivo={on} colore="#B8D8C5" size={chip * 0.64} /></span>
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className="block truncate font-medium text-[#E6EFEB] group-hover:text-white" style={{ fontSize: Math.max(10, 13.5 * k) }}>
+          {NODI[n].nome}
+          {regole && <span className="ml-1.5 font-normal text-[#E6EFEB]/45">regole</span>}
+        </span>
+        <span className={cn("mt-1 flex items-center gap-1.5 whitespace-nowrap font-mono tabular", on ? "text-[#B8D8C5]" : "text-[#E6EFEB]/48")} style={{ fontSize: Math.max(8.5, 10.5 * k) }}>
+          <span className={cn("shrink-0 rounded-full", on && "motion-safe:animate-pulse")} style={{ width: 5.5 * k, height: 5.5 * k, background: punto, boxShadow: on ? "0 0 8px #B8D8C5" : "none" }} />
+          {stato}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** Dove il cavo verso l'organismo esce dalla porta (sulla tela, rispetto al centro della porta). */
+function uscita(n: Nodo): { x: number; y: number } | null {
+  const m = misura(n);
+  const cavo = CAVI.find(([a, b]) => a === n || b === n);
+  if (!m || !cavo) return null;
+  const altro = NODI[cavo[0] === n ? cavo[1] : cavo[0]];
+  const dx = altro.x - NODI[n].x;
+  const dy = altro.y - NODI[n].y;
+  const t = Math.min(dx ? m.w / 2 / Math.abs(dx) : Infinity, dy ? m.h / 2 / Math.abs(dy) : Infinity);
+  return { x: dx * t, y: dy * t };
+}
+
+/** Vista rete: una porta verso il mondo (canale, persona o sistema). Corallo per le persone, menta per i canali. */
+function PortaMondo({ n, k, on, richieste, p, onSelect }: { n: Nodo; k: number; on: boolean; richieste: number; p: Palette; onSelect?: (n: Nodo) => void }) {
+  const m = misura(n)!;
+  const umano = NODI[n].tipo === "persona";
+  const col = umano ? p.corallo : p.menta;
+  const h = m.h * k;
+  const u = uscita(n);
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(n)}
+      aria-label={NODI[n].nome}
+      style={{
+        ...posizione(n),
+        width: m.w * k,
+        height: h,
+        borderRadius: h / 2,
+        gap: 10 * k,
+        paddingLeft: 5 * k,
+        paddingRight: 14 * k,
+        fontSize: Math.max(10, 13.5 * k),
+        color: on ? col : umano ? p.fuoriUmano : p.fuori,
+        background: on ? (umano ? "rgba(239,156,137,0.12)" : "rgba(184,216,197,0.1)") : "rgba(255,255,255,0.035)",
+        borderColor: on ? col : umano ? "rgba(239,156,137,0.28)" : "rgba(184,216,197,0.15)",
+        boxShadow: on ? `0 0 26px -8px ${col}` : "inset 0 1px 0 rgba(255,255,255,0.04)",
+      }}
+      className="group absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center border outline-none transition-[color,background,border-color,box-shadow] duration-300 hover:text-white focus-visible:ring-2 focus-visible:ring-aida"
+    >
+      <span className="grid shrink-0 place-items-center rounded-full transition-colors duration-300" style={{ width: h - 10 * k, height: h - 10 * k, background: on ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.05)" }}>
+        <Pitto name={PITTO[n]!} size={h * 0.44} />
+      </span>
+      <span className="truncate font-medium">{NODI[n].nome}</span>
+      {u && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute rounded-full transition-colors duration-300"
+          style={{ left: `calc(50% + ${u.x * k}px)`, top: `calc(50% + ${u.y * k}px)`, width: 7, height: 7, transform: "translate(-50%, -50%)", background: on ? col : "#0C1615", border: `1.5px solid ${on ? col : umano ? "rgba(239,156,137,0.5)" : "rgba(184,216,197,0.4)"}` }}
+        />
+      )}
+      {richieste > 0 && (
+        <motion.span key={richieste} initial={{ scale: 0.4 }} animate={{ scale: 1 }} className="absolute -right-1.5 -top-2 grid min-w-5 place-items-center rounded-full px-1 font-semibold" style={{ color: p.contaTesto, background: p.corallo, height: 20, fontSize: 11.5 }}>
+          {richieste}
+        </motion.span>
+      )}
+    </button>
+  );
+}
+
 /**
  * L'organismo: Aida al centro, i moduli in tre zone, il Guardian come membrana, il mondo fuori.
  * Componente di sola presentazione: i flussi arrivano da eventi reali (gestionale) o dal copione dimostrativo (sito).
  */
-export function Organismo({ flussi, attivi, now, statoAida, selezionato, onSelect, evidenza, richieste = 0, inAttesa = [], errori = [], regole = [], tono = "notte", pacchetti, className }: OrganismoProps) {
+export function Organismo({ flussi, attivi, now, statoAida, selezionato, onSelect, evidenza, richieste = 0, inAttesa = [], errori = [], regole = [], tono = "notte", pacchetti, carico, className }: OrganismoProps) {
   const p = TONI[tono];
   const reduce = useReducedMotion();
   const rete = pacchetti !== undefined;
@@ -239,14 +392,20 @@ export function Organismo({ flussi, attivi, now, statoAida, selezionato, onSelec
               return <line key={n} x1={NODI[n].x + (sx ? 40 : -40)} y1={NODI[n].y - 10} x2={sx ? MEMBRANA.x : MEMBRANA.x + MEMBRANA.w} y2={NODI[n].y - 10} stroke={p.mondo} strokeWidth={1.2} strokeDasharray="2 7" strokeLinecap="round" />;
             })}
         {TRAMA.map(([a, b]) => <path key={a + b} d={tratto(a, b)} fill="none" stroke={p.trama} strokeWidth={rete ? 1.4 : 1.2} />)}
-        {ZONE.map((z) => <text key={z.nome} x={z.x} y={z.y} textAnchor="middle" fill={p.zona} fontSize={12.5} style={{ fontFamily: "var(--font-testo)" }}>{z.nome}</text>)}
+        {ZONE.map((z) =>
+          rete ? (
+            <text key={z.nome} x={z.x} y={z.y} textAnchor="middle" fill={p.zona} fontSize={10.5} letterSpacing="0.16em" style={{ fontFamily: "var(--font-testo)", textTransform: "uppercase" }}>{z.nome}</text>
+          ) : (
+            <text key={z.nome} x={z.x} y={z.y} textAnchor="middle" fill={p.zona} fontSize={12.5} style={{ fontFamily: "var(--font-testo)" }}>{z.nome}</text>
+          ),
+        )}
         <AnimatePresence>{flussi.map((f) => <Traccia key={f.id} f={f} p={p} impulso={!rete} />)}</AnimatePresence>
-        {evidenza && <Traccia key={`ev-${evidenza.id}`} f={evidenza} statico p={p} />}
+        {evidenza && <Traccia key={`ev-${evidenza.id}`} f={evidenza} statico impulso={!rete} p={p} />}
         {rete && !reduce && pacchetti.map((k) => <PacchettoSvg key={k.id} k={k} p={p} />)}
       </svg>
 
       {/* Guardian: la membrana ha un nome, non è un nodo */}
-      <button type="button" onClick={() => onSelect?.("guardian")} style={{ ...pos("guardian"), fontSize: testo }} className={cn("absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-3 py-1 font-medium outline-none transition-colors focus-visible:ring-2", p.guardian, p.anello, membranaCalda || selezionato === "guardian" ? p.guardianOn : p.guardianOff)} aria-label="Guardian: la membrana di sicurezza">
+      <button type="button" onClick={() => onSelect?.("guardian")} style={{ ...pos("guardian"), fontSize: testo }} className={cn("absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-3 py-1 font-medium outline-none transition-colors focus-visible:ring-2", p.guardian, p.anello, membranaCalda || selezionato === "guardian" ? p.guardianOn : p.guardianOff, rete && "border border-[#B8D8C5]/25 px-3.5 py-1.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.8)]")} aria-label="Guardian: la membrana di sicurezza">
         <Pitto name="scudo" size={Math.max(13, 16 * k)} />Guardian
       </button>
 
@@ -255,7 +414,10 @@ export function Organismo({ flussi, attivi, now, statoAida, selezionato, onSelec
         <PresenzaAida state={statoAida} size={Math.max(34, 58 * k)} tone={p.presenza} />
       </button>
 
-      {MODULI.map((n, i) => {
+      {rete && MODULI.map((n) => <SchedaModulo key={n} n={n} k={k} on={caldo(n)} attesa={inAttesa.includes(n)} errore={errori.includes(n)} selezionato={selezionato === n} regole={regole.includes(n)} carico={carico?.[n] ?? 0} onSelect={onSelect} />)}
+      {rete && [...MONDO_SX, ...MONDO_DX].map((n) => <PortaMondo key={n} n={n} k={k} on={caldo(n)} richieste={n === "operatore" ? richieste : 0} p={p} onSelect={onSelect} />)}
+
+      {!rete && MODULI.map((n, i) => {
         const on = caldo(n);
         const attesa = inAttesa.includes(n);
         const err = errori.includes(n);
@@ -284,7 +446,7 @@ export function Organismo({ flussi, attivi, now, statoAida, selezionato, onSelec
         );
       })}
 
-      {[...MONDO_SX, ...MONDO_DX].map((n) => {
+      {!rete && [...MONDO_SX, ...MONDO_DX].map((n) => {
         const on = caldo(n);
         const umano = NODI[n].tipo === "persona";
         const col = umano ? p.corallo : p.menta;

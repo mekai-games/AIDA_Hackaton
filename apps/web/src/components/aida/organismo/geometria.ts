@@ -11,13 +11,13 @@ export type TipoNodo = "centro" | "modulo" | "canale" | "persona" | "sistema" | 
 
 export const NODI: Record<Nodo, { x: number; y: number; tipo: TipoNodo; nome: string; fa?: string; nonFa?: string }> = {
   aida: { x: 600, y: 320, tipo: "centro", nome: "Aida", fa: "Riceve ogni evento, assegna i compiti ai moduli e tiene il filo di ogni flusso.", nonFa: "Non prende decisioni cliniche." },
-  voice: { x: 408, y: 188, tipo: "modulo", nome: "Voice", fa: "Parla al telefono, anche sul fisso, e si presenta come assistente automatico.", nonFa: "Non valuta sintomi e non insiste più di una volta." },
-  outreach: { x: 392, y: 320, tipo: "modulo", nome: "Outreach", fa: "Sceglie canale e orario del prossimo contatto con regole spiegabili.", nonFa: "Non usa dati clinici e rispetta i rifiuti." },
-  navigator: { x: 408, y: 452, tipo: "modulo", nome: "Care Navigator", fa: "Aiuta la persona nell'app: appuntamento, luogo, cosa portare.", nonFa: "Non interpreta referti; ogni modifica chiede conferma." },
-  scheduling: { x: 792, y: 232, tipo: "modulo", nome: "Scheduling", fa: "Trova posti liberi vicino a casa, conferma, sposta, disdice.", nonFa: "Non decide quali esami servono." },
-  community: { x: 792, y: 408, tipo: "modulo", nome: "Community", fa: "Collega la persona alla sua associazione e inoltra le richieste di aiuto.", nonFa: "Condivide solo ciò che la persona ha autorizzato." },
-  memory: { x: 528, y: 508, tipo: "modulo", nome: "Memory", fa: "Ricorda le preferenze organizzative, con la frase da cui vengono.", nonFa: "Non registra mai sintomi, malattie o farmaci." },
-  insight: { x: 672, y: 508, tipo: "modulo", nome: "Insight", fa: "Legge i dati aggregati e propone nuove categorie di barriera.", nonFa: "Non calcola rischi sanitari individuali." },
+  voice: { x: 400, y: 188, tipo: "modulo", nome: "Voice", fa: "Parla al telefono, anche sul fisso, e si presenta come assistente automatico.", nonFa: "Non valuta sintomi e non insiste più di una volta." },
+  outreach: { x: 400, y: 320, tipo: "modulo", nome: "Outreach", fa: "Sceglie canale e orario del prossimo contatto con regole spiegabili.", nonFa: "Non usa dati clinici e rispetta i rifiuti." },
+  navigator: { x: 400, y: 452, tipo: "modulo", nome: "Care Navigator", fa: "Aiuta la persona nell'app: appuntamento, luogo, cosa portare.", nonFa: "Non interpreta referti; ogni modifica chiede conferma." },
+  scheduling: { x: 800, y: 452, tipo: "modulo", nome: "Scheduling", fa: "Trova posti liberi vicino a casa, conferma, sposta, disdice.", nonFa: "Non decide quali esami servono." },
+  community: { x: 800, y: 320, tipo: "modulo", nome: "Community", fa: "Collega la persona alla sua associazione e inoltra le richieste di aiuto.", nonFa: "Condivide solo ciò che la persona ha autorizzato." },
+  memory: { x: 600, y: 500, tipo: "modulo", nome: "Memory", fa: "Ricorda le preferenze organizzative, con la frase da cui vengono.", nonFa: "Non registra mai sintomi, malattie o farmaci." },
+  insight: { x: 800, y: 188, tipo: "modulo", nome: "Insight", fa: "Legge i dati aggregati e propone nuove categorie di barriera.", nonFa: "Non calcola rischi sanitari individuali." },
   telefono: { x: 118, y: 188, tipo: "canale", nome: "Telefono" },
   sms: { x: 118, y: 320, tipo: "canale", nome: "SMS e link" },
   app: { x: 118, y: 452, tipo: "canale", nome: "App" },
@@ -30,13 +30,14 @@ export const NODI: Record<Nodo, { x: number; y: number; tipo: TipoNodo; nome: st
 export const MODULI: Nodo[] = ["voice", "outreach", "navigator", "scheduling", "community", "memory", "insight"];
 export const MONDO_SX: Nodo[] = ["telefono", "sms", "app"];
 export const MONDO_DX: Nodo[] = ["operatore", "associazione", "gestionale"];
+/** Disposizione speculare: tre moduli per lato, ciascuno sulla riga del suo collegamento esterno; Memory sotto Aida. */
 export const ZONE = [
-  { nome: "contatto", x: 400, y: 112 },
-  { nome: "organizzazione", x: 800, y: 148 },
-  { nome: "apprendimento", x: 600, y: 578 },
+  { nome: "contatto", x: 400, y: 120 },
+  { nome: "organizzazione", x: 800, y: 120 },
+  { nome: "apprendimento", x: 600, y: 576 },
 ];
 /** Trama tenue sempre visibile: chi collabora con chi. */
-export const TRAMA: [Nodo, Nodo][] = [["aida", "voice"], ["aida", "outreach"], ["aida", "navigator"], ["aida", "scheduling"], ["aida", "community"], ["aida", "memory"], ["aida", "insight"], ["voice", "scheduling"], ["navigator", "community"], ["memory", "outreach"]];
+export const TRAMA: [Nodo, Nodo][] = [["aida", "voice"], ["aida", "outreach"], ["aida", "navigator"], ["aida", "scheduling"], ["aida", "community"], ["aida", "memory"], ["aida", "insight"], ["voice", "outreach"], ["outreach", "navigator"], ["insight", "community"], ["community", "scheduling"]];
 
 const esterno = (n: Nodo) => NODI[n].tipo === "canale" || NODI[n].tipo === "persona" || NODI[n].tipo === "sistema";
 

@@ -44,6 +44,7 @@ export default function DalVivo() {
   const [play, setPlay] = useState(false);
   const [pacchetti, setPacchetti] = useState<Pacchetto[]>([]);
   const [ops, setOps] = useState<number[]>([]);
+  const [arrivi, setArrivi] = useState<{ n: Nodo; t: number }[]>([]);
   const seq = useRef(0);
   const striscia = useRef<HTMLOListElement>(null);
   const modoRef = useRef(modo);
@@ -57,7 +58,10 @@ export default function DalVivo() {
     const nuovi = lista.map((k) => ({ ...k, id: `k${++seq.current}` }));
     const ids = new Set(nuovi.map((k) => k.id));
     setPacchetti((l) => [...l.slice(-70), ...nuovi]);
-    if (modoRef.current === "vivo") setOps((l) => [...l.filter((t) => Date.now() - t < 60000), ...nuovi.map(() => Date.now())]);
+    if (modoRef.current === "vivo") {
+      setOps((l) => [...l.filter((t) => Date.now() - t < 60000), ...nuovi.map(() => Date.now())]);
+      setArrivi((l) => [...l.filter((x) => Date.now() - x.t < 60000), ...nuovi.map((k) => ({ n: k.a, t: Date.now() }))]);
+    }
     const fine = Math.max(...lista.map((k) => k.ritardo ?? 0)) + 2;
     setTimeout(() => setPacchetti((l) => l.filter((k) => !ids.has(k.id))), fine * 1000);
   }, []);
@@ -160,7 +164,7 @@ export default function DalVivo() {
           : "Quando Aida lavora, qui vedi i moduli che si attivano e come collaborano.";
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night text-[#E6EFEB]">
+    <div className="relative flex h-dvh min-h-[560px] flex-col overflow-hidden bg-night text-[#E6EFEB]">
       <header className="flex flex-wrap items-start justify-between gap-4 px-10 pt-9">
         <div className="min-w-0">
           <AnimatePresence mode="wait">
@@ -182,9 +186,10 @@ export default function DalVivo() {
         </div>
       </header>
 
-      <div className="flex flex-1 items-center justify-center px-6 py-2">
+      {/* La rete si adatta allo spazio tra intestazione e sequenza: entra sempre nello schermo, senza scorrere. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6 py-2">
         <Organismo
-          className="max-w-[1160px]"
+          className="max-w-[min(1160px,calc((100dvh-240px)*1.875))]"
           flussi={flussi}
           attivi={attivi}
           now={now}
@@ -195,6 +200,7 @@ export default function DalVivo() {
           richieste={presenza?.needsYou ?? 0}
           errori={errori}
           pacchetti={pacchetti}
+          carico={modo === "vivo" ? arrivi.reduce<Partial<Record<Nodo, number>>>((acc, x) => (now - x.t < 60000 ? { ...acc, [x.n]: (acc[x.n] ?? 0) + 1 } : acc), {}) : undefined}
         />
       </div>
 
