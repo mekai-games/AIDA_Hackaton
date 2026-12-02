@@ -1,0 +1,16 @@
+[project]
+name = "aida-voice"
+version = "0.1.0"
+description = "Aida: telefonata reale (Pipecat + Twilio + Claude + ElevenLabs)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pipecat-ai[anthropic,elevenlabs,runner,silero,websocket]",
+    "fastapi",
+    "uvicorn",
+    "python-dotenv",
+    "requests>=2.34.2",
+]
+
+[tool.uv]
+# macOS 12: le versioni recenti di onnxruntime hanno solo wheel per macOS 14+.
+override-dependencies = ["onnxruntime==1.19.2"]
