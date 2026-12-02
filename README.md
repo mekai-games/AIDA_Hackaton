@@ -41,6 +41,33 @@ Tutti i servizi dell'ecosistema (Control Center, API per web e iOS, Aida Intelli
 - **Ruoli:** `authenticated` (utenti, sola lettura filtrata da RLS), `aida_agent` (moduli agentici, niente schema clinico), proprietario (migrazioni, seme). La migrazione `0004_shared_database.sql` toglie i privilegi che Supabase concede di default ad `anon`/`authenticated`: la Data API pubblica non espone nulla.
 - **Senza `DATABASE_URL`:** si usa PostgreSQL incorporato (PGlite, in `apps/web/.data`), utile solo per lavorare offline. Stesse migrazioni, stesso comportamento.
 
+### Online su Vercel
+
+Il progetto Vercel `aida` pubblica `apps/web` (regione `fra1`, vicina al database a Francoforte). Le variabili segrete stanno solo su Vercel:
+
+| Variabile | Valore |
+|---|---|
+| `DATABASE_URL` | Supabase **Transaction pooler** (porta 6543): adatto alle funzioni serverless |
+| `DATABASE_LISTEN_URL` | Supabase **Session pooler** (porta 5432): ascolto degli eventi in tempo reale |
+| `AIDA_JWT_SECRET` | firma delle sessioni (obbligatoria su Vercel) |
+| `ANTHROPIC_API_KEY` | facoltativa: senza, gli agenti usano il motore a regole |
+
+Per lavorare in locale sullo stesso database, una volta sola:
+
+```bash
+npx vercel login
+```
+
+```bash
+npx vercel link --project aida
+```
+
+```bash
+npx vercel env pull apps/web/.env.local
+```
+
+Per aggiornare i segreti su Vercel dal proprio file `~/.mekai-hub/aida.env` (senza stamparli): `bash scripts/vercel-env.sh`. Per pubblicare: `npx vercel deploy --prod`. Lo stream degli eventi del Control Center si chiude ogni ~4,5 minuti (limite delle funzioni) e il browser si ricollega recuperando dal registro gli eventi persi.
+
 - **Control Center:** http://localhost:3000/accesso → account dimostrativi (operatrice ASL Demo, referente Rete Salute Demo, amministratore). Password degli account demo, se serve il form: definita in `apps/web/src/server/seed.ts` (`DEMO_PASSWORD`).
 - **App iOS:** apri `apps/ios/AidaPersonal.xcodeproj`, avvia sul simulatore, accedi come Giulia o Luca (accesso dimostrativo).
 - **Gestionale simulato dell'ente:** http://localhost:3000/gestionale-simulato

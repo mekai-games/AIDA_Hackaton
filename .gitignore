@@ -19,3 +19,5 @@ xcuserdata/
 
 # Supabase CLI (stato locale del collegamento)
 supabase/.temp/
+.vercel
+.env*
