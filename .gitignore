@@ -1,0 +1,18 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.local
+.env.*.local
+apps/web/.data/
+.DS_Store
+# segreti: mai nel repository
+chiave api.rtf
+*.p8
+# Xcode
+apps/ios/build/
+apps/ios/DerivedData/
+xcuserdata/
+*.xcuserstate

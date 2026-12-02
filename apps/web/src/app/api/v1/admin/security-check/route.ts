@@ -1,0 +1,35 @@
+import { withAgent, withUser } from "@/server/db";
+import { route } from "@/server/http";
+import { FIXED } from "@/server/seed";
+
+/**
+ * Autoverifica delle protezioni a livello di database (non dell'applicazione):
+ * ruoli Postgres, privilegi e Row Level Security. Solo amministratore.
+ */
+export const GET = route(["administrator"], async () => {
+  const checks: { name: string; ok: boolean; detail: string }[] = [];
+  try {
+    await withAgent("memory", (q) => q.all("select id from clinical.documents limit 1"));
+    checks.push({ name: "I moduli agentici non leggono i documenti sanitari", ok: false, detail: "lettura riuscita" });
+  } catch (e) {
+    checks.push({ name: "I moduli agentici non leggono i documenti sanitari", ok: /permission denied/i.test(String(e)), detail: String((e as Error).message).slice(0, 120) });
+  }
+  const assoc = await withUser({ sub: FIXED.users.associazione, app_role: "association_operator", org: FIXED.assocOrg, association: FIXED.association }, async (q) => ({
+    citizens: (await q.all("select id from citizens")).length,
+    docs: (await q.all("select id from clinical.documents")).length,
+  }));
+  checks.push({ name: "L'associazione non legge l'anagrafe dei cittadini", ok: assoc.citizens === 0, detail: `${assoc.citizens} righe visibili` });
+  checks.push({ name: "L'associazione non legge documenti sanitari", ok: assoc.docs === 0, detail: `${assoc.docs} righe visibili` });
+  const luca = await withUser({ sub: FIXED.users.luca, app_role: "citizen", citizen: FIXED.luca }, async (q) => ({
+    giuliaDocs: (await q.all("select id from clinical.documents where citizen_id = $1", [FIXED.giulia])).length,
+    giuliaAppts: (await q.all("select id from appointments where citizen_id = $1", [FIXED.giulia])).length,
+    mariaDocs: (await q.all("select id from clinical.documents where citizen_id = $1", [FIXED.maria])).length,
+  }));
+  checks.push({ name: "Un cittadino non vede dati di un altro (RLS)", ok: luca.giuliaDocs === 0 && luca.giuliaAppts === 0, detail: `documenti ${luca.giuliaDocs}, appuntamenti ${luca.giuliaAppts}` });
+  checks.push({ name: "Il delegato senza ambito «documenti» non vede i documenti della persona assistita", ok: luca.mariaDocs === 0, detail: `${luca.mariaDocs} righe visibili` });
+  const giulia = await withUser({ sub: FIXED.users.giulia, app_role: "citizen", citizen: FIXED.giulia }, (q) => q.all("select id from clinical.documents"));
+  checks.push({ name: "Il titolare vede i propri documenti", ok: giulia.length > 0, detail: `${giulia.length} documenti` });
+  const op = await withUser({ sub: FIXED.users.operatore, app_role: "institutional_operator", org: "00000000-0000-4000-8000-000000000999" }, (q) => q.all("select id from citizens"));
+  checks.push({ name: "Un operatore di un altro ente non vede i cittadini", ok: op.length === 0, detail: `${op.length} righe visibili` });
+  return { ok: checks.every((c) => c.ok), checks };
+});

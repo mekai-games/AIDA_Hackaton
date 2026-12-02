@@ -1,0 +1,25 @@
+{
+  "name": "aida",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aida — ecosistema digitale per la prevenzione e l'accompagnamento sanitario (prototipo, dati sintetici).",
+  "license": "SEE LICENSE IN LICENSE",
+  "workspaces": [
+    "apps/web",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @aida/web",
+    "build": "npm run build -w @aida/web",
+    "start": "npm run start -w @aida/web",
+    "typecheck": "npm run typecheck -w @aida/contracts && npm run typecheck -w @aida/web",
+    "lint": "npm run lint -w @aida/web",
+    "test": "npm run test -w @aida/web",
+    "tokens": "node scripts/build-tokens.mjs",
+    "db:reset": "rm -rf apps/web/.data/pglite && echo 'Database locale eliminato: verrà ricreato e popolato al prossimo avvio.'",
+    "ios:build": "xcodebuild -project apps/ios/AidaPersonal.xcodeproj -scheme AidaPersonal -destination 'generic/platform=iOS Simulator' -configuration Debug build"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

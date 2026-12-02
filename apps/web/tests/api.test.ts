@@ -1,0 +1,100 @@
+// Test di integrazione su server in esecuzione (npm run dev). Verificano autorizzazioni, RLS e contratti.
+// Se il server non risponde, i test vengono saltati.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { AssistantReply, Me, Today } from "@aida/contracts";
+
+const B = process.env.AIDA_TEST_URL ?? "http://localhost:3000/api/v1";
+let up = false;
+const tok: Record<string, string> = {};
+
+async function call(path: string, init: { token?: string; method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  const r = await fetch(B + path, {
+    method: init.method ?? (init.body ? "POST" : "GET"),
+    headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...(init.token ? { authorization: `Bearer ${init.token}` } : {}), ...(init.headers ?? {}) },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const text = await r.text();
+  return { status: r.status, data: text ? JSON.parse(text) : null };
+}
+
+before(async () => {
+  try {
+    up = (await fetch(`${B}/health`)).ok;
+  } catch {
+    up = false;
+  }
+  if (!up) return;
+  for (const a of ["giulia", "luca", "operatore", "associazione"]) tok[a] = (await call("/auth/demo", { body: { account: a } })).data.accessToken;
+});
+
+test("senza token: 401", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  assert.equal((await call("/me/today")).status, 401);
+});
+
+test("contratti: /me e /me/today rispettano gli schemi condivisi", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  Me.parse((await call("/me", { token: tok.giulia })).data);
+  Today.parse((await call("/me/today", { token: tok.giulia })).data);
+});
+
+test("IDOR: Luca non vede l'appuntamento di Giulia cambiando l'identificativo", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const items = (await call("/me/appointments", { token: tok.giulia })).data.items;
+  const id = items[0].id;
+  assert.equal((await call(`/me/appointments/${id}`, { token: tok.luca })).status, 404);
+  assert.equal((await call(`/me/appointments/${id}/confirm`, { token: tok.luca, method: "POST" })).status, 404);
+  const giulia = (await call("/me", { token: tok.giulia })).data.citizenId;
+  assert.equal((await call("/me/today", { token: tok.luca, headers: { "x-aida-subject": giulia } })).status, 404);
+});
+
+test("ruoli: cittadini e associazioni fuori dalle route istituzionali", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  assert.equal((await call("/control/overview", { token: tok.giulia })).status, 403);
+  assert.equal((await call("/invitations", { token: tok.associazione })).status, 403);
+  const giulia = (await call("/me", { token: tok.giulia })).data.citizenId;
+  assert.equal((await call(`/citizens/${giulia}`, { token: tok.associazione })).status, 403);
+});
+
+test("operatore: vede solo cittadini del proprio ente; nessun dato clinico nel pannello", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const list = (await call("/invitations?pageSize=10", { token: tok.operatore })).data;
+  assert.ok(list.total >= 200);
+  const panel = (await call(`/citizens/${list.items[0].citizenId}`, { token: tok.operatore })).data;
+  assert.ok(!("documents" in panel));
+  assert.ok(panel.nextContact.reasons.length > 0);
+});
+
+test("associazione: solo gli ambiti condivisi", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const d = (await call("/associations/dashboard", { token: tok.associazione })).data;
+  assert.equal(d.mode, "association");
+  for (const m of d.members) {
+    if (!m.sharedScopes.includes("contatti")) assert.equal(m.phone, null);
+    if (!m.sharedScopes.includes("appuntamenti")) assert.equal(m.nextAppointment, null);
+  }
+});
+
+test("assistente: domanda clinica intercettata dal Guardian con 112", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const r = (await call("/assistant/messages", { token: tok.giulia, body: { message: "Ho un dolore forte al petto, cosa devo fare?" } })).data;
+  AssistantReply.parse(r);
+  assert.equal(r.engine, "guardian");
+  assert.ok(r.message.blocks.some((b: { type: string; callNumber?: string }) => b.type === "safety" && b.callNumber === "112"));
+});
+
+test("modifiche: lo spostamento richiede conferma esplicita e un posto valido", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const id = (await call("/me/appointments", { token: tok.giulia })).data.items[0].id;
+  assert.equal((await call(`/me/appointments/${id}/reschedule`, { token: tok.giulia, body: { slotId: "00000000-0000-4000-8000-000000000000" } })).status, 400);
+  const r = await call(`/me/appointments/${id}/reschedule`, { token: tok.giulia, body: { slotId: "00000000-0000-4000-8000-000000000000", confirm: true } });
+  assert.ok([400, 409].includes(r.status));
+});
+
+test("database: ruoli, privilegi e RLS (autoverifica)", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const admin = (await call("/auth/demo", { body: { account: "admin" } })).data.accessToken;
+  const r = (await call("/admin/security-check", { token: admin })).data;
+  for (const c of r.checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
+});

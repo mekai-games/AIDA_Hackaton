@@ -1,0 +1,99 @@
+# Aida — Cura Connessa
+
+**La prevenzione che fa il primo passo.**
+Prototipo di un ecosistema che raggiunge le persone invitate ai programmi di prevenzione sul canale che hanno già (telefono fisso compreso), le accompagna fino all'appuntamento e collega enti sanitari, cittadini e associazioni in un unico stato condiviso.
+
+> Prototipo dimostrativo per Beautiful Hack 2026 · Challenge "Cura Connessa". **Solo dati sintetici**, nessun dato sanitario reale. Chiamate e SMS **simulati**. Nessuna conformità normativa dichiarata. Licenza non commerciale (PolyForm Noncommercial 1.0.0).
+
+## Cosa c'è
+
+| Componente | Dove | Cosa fa |
+|---|---|---|
+| **Aida Web** | `apps/web` → `/` | Sito istituzionale: problema, funzionamento, ecosistema, app, rete, accessibilità, sicurezza, visione |
+| **Aida Control Center** | `apps/web` → `/control` | Gestionale per ASL e associazioni: Oggi, Persone, Agenda, Campagne, Rete, Aida dal vivo, Analisi |
+| **Aida Intelligence** | `apps/web/src/server/agents` | 9 moduli agentici in un unico backend orchestrato, con Guardian deterministico |
+| **Aida Personal** | `apps/ios` | App nativa SwiftUI per il cittadino (Oggi, Percorso, Aida, Associazione, Profilo) |
+| **Aida Connect** | pagine `/c/{codice}`, `/d/{codice}`, modulo Associazioni | Rete di supporto: delegati, associazioni, volontari, link senza login |
+| Backend condiviso | `apps/web/src/app/api/v1` + `supabase/migrations` | API REST v1 usate da web e iOS, PostgreSQL con Row Level Security, registro eventi e modifiche |
+| Contratti | `packages/contracts` | Schemi zod condivisi, usati anche nei test di contratto |
+| Design system | `assets/brand/tokens.json` | Token unici generati per web (CSS) e iOS (Swift) |
+
+## Avvio rapido
+
+Requisiti: Node 22+, Xcode 26 per l'app iOS. Nessun Docker, nessun account esterno.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Apri http://localhost:3000. Al primo avvio il database PostgreSQL incorporato (PGlite, in `apps/web/.data`) viene creato con le migrazioni di `supabase/migrations` e popolato con i dati sintetici.
+
+- **Control Center:** http://localhost:3000/accesso → account dimostrativi (operatrice ASL Demo, referente Rete Salute Demo, amministratore). Password degli account demo, se serve il form: definita in `apps/web/src/server/seed.ts` (`DEMO_PASSWORD`).
+- **App iOS:** apri `apps/ios/AidaPersonal.xcodeproj`, avvia sul simulatore, accedi come Giulia o Luca (accesso dimostrativo).
+- **Gestionale simulato dell'ente:** http://localhost:3000/gestionale-simulato
+
+**Claude** (Voice Agent, Memory Agent, Care Navigator, Insight Agent): chiave solo lato server in `ANTHROPIC_API_KEY`. In locale, se la variabile manca, viene letta da `AIDA_SECRETS_FILE` (default `~/.mekai-hub/aida.env`), fuori dal repository. Senza chiave ogni modulo usa un **motore a regole dichiarato** e la demo funziona comunque. Modello: `claude-opus-5-5` con fallback lato server in caso di rifiuto.
+
+Altri comandi:
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run ios:build
+```
+
+```bash
+npm run tokens
+```
+
+`npm test` esegue i test della logica deterministica e, se il server è attivo, i test di autorizzazione, RLS e contratti contro le API reali. Per ripristinare i dati: Control Center → Impostazioni → Ripristina la demo (oppure `npm run db:reset` a server spento).
+
+## La demo in 12 passi
+
+Copione completo in [docs/DEMO.md](docs/DEMO.md).
+
+1. Control Center → Oggi: 200 inviti sintetici; il filo mostra presentate, confermate, raggiunte e chi resta da raggiungere.
+2. Campagna "Screening mammografico".
+3. Persone → **Maria Rossi**: inviata, mai raggiunta, lettera tornata indietro, solo telefono fisso.
+4. **Copione demo** (oppure "Chiama ora" e rispondi tu come Maria, scrivendo o al microfono).
+5. Dal vivo: i segnali passano dalla membrana del Guardian e accendono Orchestrator, Outreach, Voice, Scheduling, Memory, Community.
+6. Barriere registrate ("non ne ho bisogno", "lavoro fino alle 18").
+7. Aida propone un sabato all'Unità mobile Colline.
+8. Maria accetta: appuntamento spostato e confermato; Luca diventa delegato (consenso a voce registrato), SMS simulato al suo numero.
+9. Cifre e filo aggiornati in tempo reale; il gestionale simulato riceve l'avviso "spostato".
+10. **Aida Personal** con l'account di Luca: compare "Maria Rossi" tra le persone assistite, con il nuovo appuntamento e una notifica generica.
+11. Luca chiede dall'app un accompagnamento a **Rete Salute Demo** (scheda di conferma esplicita).
+12. Control Center come referente di Rete Salute Demo → Rete: la richiesta è in cima, con data e sede dell'appuntamento.
+
+Aida funziona **con e senza smartphone**: Maria usa solo il fisso; Luca e Giulia usano l'app; Giulia può anche confermare dal link SMS senza login.
+
+## Principi rispettati
+
+Nessuna diagnosi, interpretazione di referti o sintomi, valutazione del rischio individuale, indicazione su farmaci o vaccini. Domande cliniche → medico; emergenze → 112, intercettate **prima** del modello linguistico. Assistente sempre dichiarato come automatico. Nessuna attività commerciale, nessun fornitore promosso nell'interfaccia. Rifiuti rispettati, massimo un contatto al giorno, supervisione umana per i fatti delicati. Dettagli in [docs/AUTORIZZAZIONI.md](docs/AUTORIZZAZIONI.md).
+
+## Documentazione
+
+- [API v1](docs/API.md) — contratti per web e iOS
+- [Autorizzazioni e sicurezza](docs/AUTORIZZAZIONI.md) — ruoli, RLS, Guardian, privacy
+- [Design system](docs/DESIGN-SYSTEM.md) — token, tipografia, stati, componenti, animazioni
+- [Checklist P0/P1/P2](docs/CHECKLIST.md)
+- [Copione della demo](docs/DEMO.md)
+- [Redesign: analisi e specifiche](docs/redesign/README.md) — direzione artistica «Il filo»
+
+## Fonti
+
+Dati della challenge: adesione 2025 allo screening mammografico 58% e cervicale 44% (Osservatorio Nazionale Screening). Base di conoscenza dell'assistente: bozza dal documento di progetto basata su Ministero della Salute, Osservatorio Nazionale Screening e ISS/EpiCentro, **da verificare riga per riga sulle pagine ufficiali** prima di qualsiasi uso reale (`apps/web/src/server/agents/knowledge.ts`).

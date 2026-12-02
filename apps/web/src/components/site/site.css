@@ -1,0 +1,22 @@
+/* Sito istituzionale · "Il filo" (docs/redesign/04-sito.md). Solo ciò che i token Tailwind non coprono. */
+
+/* Il sito è sempre chiaro: i token semantici tornano ai valori chiari anche se nel gestionale è rimasto attivo il tema scuro. */
+.site-root {
+  color-scheme: light;
+  --c-bg: #F5F7F2; --c-surface: #FFFFFF; --c-surface-raised: #FFFFFF; --c-surface-sunken: #EEF2EC;
+  --c-line: #E2E8E1; --c-line-strong: #CBD6CE;
+  --c-text: #102927; --c-text-secondary: #435855; --c-text-tertiary: #73847F;
+  --c-accent: #214E4B; --c-accent-contrast: #FFFFFF; --c-accent-soft: #DCEDE3;
+  --c-companion: #629D8C; --c-human: #EF9C89; --c-human-soft: #FBE5DE; --c-focus: #629D8C;
+  --c-night: #0E2422; --c-calm: #EAF3EC; --c-human-text: #B5573F; --c-thread: #629D8C; --c-aida: #B8D8C5;
+  --s-confirmed: #2C7A5B; --s-pending: #A8761F; --s-moved: #3B6C99; --s-cancelled: #73847F; --s-critical: #B9433A;
+}
+
+html:has(.site-root) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.site-root) { scroll-behavior: auto; } }
+
+.site-wrap { width: 100%; max-width: 1360px; margin-inline: auto; padding-inline: clamp(20px, 6vw, 88px); }
+.site-anchor { scroll-margin-top: 72px; }
+.site-title { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.035em; line-height: 1.06; text-wrap: balance; }
+.site-phone { box-shadow: 0 1px 2px rgba(16, 41, 39, 0.08), 0 36px 70px -34px rgba(16, 41, 39, 0.38); }
+.site-night ::selection { background: #8CCBB6; color: #0E2422; }
