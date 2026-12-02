@@ -1,6 +1,6 @@
 # Redesign di Aida · specifiche
 
-Versione del 1 dicembre 2026. **Solo specifiche: nessun codice è stato modificato.** L'implementazione parte quando lo sviluppo è consentito, seguendo il piano del documento 9.
+Specifiche della direzione «Il filo», realizzate seguendo il piano del documento 9.
 
 ## In una pagina
 
@@ -29,7 +29,6 @@ Il prodotto attuale funziona ma si presenta come una serie di riquadri equivalen
 
 | # | Decisione | Proposta |
 |---|---|---|
-| 1 | Quando parte lo sviluppo | dall'inizio ufficiale dell'hackathon, come indicato nel brief |
 | 2 | Logo ad alta risoluzione o vettoriale | serve per gli stati animati a grandi dimensioni e per l'icona dell'app; l'attuale è largo 190 px |
 | 3 | Menu del sito | quattro voci invece di sette (le altre in "Altro") |
 | 4 | Nomi delle sezioni del gestionale | Oggi, Persone, Agenda, Campagne, Rete, Dal vivo, Analisi al posto dei nomi del primo brief |
