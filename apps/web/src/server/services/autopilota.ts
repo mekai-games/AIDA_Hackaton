@@ -7,7 +7,7 @@ import { GuardianBlock } from "../errors";
 import { emit, eseguiFuori, newCorrelation, openIntervention, track } from "../events";
 import { assertCanContact } from "../guardian";
 import { F_NAMES, GP, PHARMACIES, SURNAMES } from "../seed";
-import { dayShort, linkCode, romeParts, timeShort } from "../util";
+import { dayShort, linkCode, romeDate, romeParts, timeShort } from "../util";
 import { assicuraCasi, propostaVolontario } from "./casi";
 import { sendInvitationSms } from "./messaging";
 import { CHANNEL_LABEL, computeNextContact, invalidateGroupStats, type NextContact } from "./outreach";
@@ -31,10 +31,11 @@ import { completeAppointment, confirmAppointment, rescheduleAppointment } from "
  */
 
 const BATTITO_MS = 3000;
-/** Nuovi inviti dal gestionale: persone per lotto, pausa minima tra due lotti e tetto giornaliero. */
+/** Nuovi inviti dal gestionale: persone per lotto e pausa minima tra due lotti. Nessun tetto: Aida non si ferma. */
 const LOTTO = 6;
 const PAUSA_LOTTI_MS = 20_000;
-const LOTTI_AL_GIORNO = 150;
+/** Un battito rimasto appeso (una query che non torna) non blocca il ciclo oltre questo tempo. */
+const BATTITO_APPESO_MS = 60_000;
 
 interface Seguito {
   quando: number;
@@ -50,9 +51,10 @@ interface Stato {
   attivo: boolean;
   timer: ReturnType<typeof setInterval> | null;
   inCorso: boolean;
+  inCorsoDa?: number;
   coda: Seguito[];
   ultimo: { at: string; testo: string } | null;
-  lotti?: { giorno: string; n: number; ultimo: number };
+  lotti?: { ultimo: number };
 }
 
 const g = globalThis as unknown as { __aidaAutopilota?: Stato };
@@ -87,8 +89,10 @@ export function avviaAutopilota() {
 async function battito(forza = false) {
   const s = stato();
   // Aida lavora finché qualcuno ha il gestionale aperto (il flusso dal vivo è l'unico ascoltatore del bus).
-  if (!s.attivo || s.inCorso || (!forza && bus.listenerCount("event") === 0)) return;
+  if (!s.attivo || (!forza && bus.listenerCount("event") === 0)) return;
+  if (s.inCorso && Date.now() - (s.inCorsoDa ?? 0) < BATTITO_APPESO_MS) return;
   s.inCorso = true;
+  const mio = (s.inCorsoDa = Date.now());
   try {
     await passo(assicuraCasi);
     // Gli esiti maturi arrivano insieme: più persone rispondono nello stesso momento.
@@ -102,7 +106,8 @@ async function battito(forza = false) {
     // Intorno ai contatti si muove il resto della rete.
     if (Math.random() < 0.35) await passo(rete);
   } finally {
-    s.inCorso = false;
+    // Se nel frattempo è partito un altro battito (questo era appeso), il semaforo è suo.
+    if (s.inCorsoDa === mio) s.inCorso = false;
   }
 }
 
@@ -473,10 +478,8 @@ async function volontarioChiude() {
  */
 async function nuoviInviti() {
   const s = stato();
-  const giorno = new Date().toISOString().slice(0, 10);
-  if (!s.lotti || s.lotti.giorno !== giorno) s.lotti = { giorno, n: 0, ultimo: 0 };
-  const l = s.lotti;
-  if (l.n >= LOTTI_AL_GIORNO || Date.now() - l.ultimo < PAUSA_LOTTI_MS) return;
+  const l = (s.lotti ??= { ultimo: 0 });
+  if (Date.now() - l.ultimo < PAUSA_LOTTI_MS) return;
   l.ultimo = Date.now();
   const creati = await withAgent("orchestrator", async (q) => {
     const camp = await q.one<{ id: string; name: string; program: "mammografia" | "cervicale"; organization_id: string }>(
@@ -486,14 +489,17 @@ async function nuoviInviti() {
     const anno = romeParts(new Date()).y;
     const tel = (cell: boolean) => `+39 000 ${cell ? "3" : "0"}${10 + Math.floor(Math.random() * 90)} ${1000 + Math.floor(Math.random() * 9000)}`;
     let n = 0;
-    for (let i = 0; i < LOTTO; i++) {
-      const distretto = scegli(["Centro", "Centro", "Periferia Est", "Colline", "Litorale"]);
-      const slot = await q.one<{ id: string; site_id: string; starts_at: string; duration_min: number }>(
+    const postoLibero = (distretto: string) =>
+      q.one<{ id: string; site_id: string; starts_at: string; duration_min: number }>(
         `select sl.id, sl.site_id, sl.starts_at, sl.duration_min from slots sl join sites s on s.id = sl.site_id
          where sl.program = $1 and sl.status = 'free' and s.organization_id = $2 and sl.starts_at between now() + interval '3 days' and now() + interval '35 days'
          order by (s.district = $3) desc, random() limit 1`,
         [camp.program, camp.organization_id, distretto],
       );
+    for (let i = 0; i < LOTTO; i++) {
+      const distretto = scegli(["Centro", "Centro", "Periferia Est", "Colline", "Litorale"]);
+      // Agende piene: l'ente apre una nuova mattina di posti, così gli inviti non si fermano mai.
+      const slot = (await postoLibero(distretto)) ?? ((await apriAgenda(q, camp.program, camp.organization_id, distretto)) ? await postoLibero(distretto) : null);
       if (!slot) break;
       const eta = camp.program === "mammografia" ? 50 + Math.floor(Math.random() * 20) : 25 + Math.floor(Math.random() * 40);
       const soloFisso = Math.random() < (eta >= 65 ? 0.35 : 0.12);
@@ -537,9 +543,24 @@ async function nuoviInviti() {
     return n;
   });
   if (creati) {
-    l.n++;
     nota(`${creati} nuovi inviti dal gestionale`);
   }
+}
+
+/** Una nuova mattina di posti (9:00–13:00, uno ogni 20 minuti) in una sede dell'ente, tra 4 e 30 giorni da oggi. */
+async function apriAgenda(q: Q, program: string, organizationId: string, distretto: string) {
+  const sede = await q.one<{ id: string }>("select id from sites where organization_id = $1 order by (district = $2) desc, random() limit 1", [organizationId, distretto]);
+  if (!sede) return 0;
+  const p = romeParts(new Date(Date.now() + (4 + Math.floor(Math.random() * 27)) * 86_400_000));
+  const inizi = Array.from({ length: 12 }, (_, i) => romeDate(p.y, p.m, p.d, 9 + Math.floor(i / 3), (i % 3) * 20).toISOString());
+  const creati = await q.all(
+    `insert into slots (site_id, program, starts_at, duration_min)
+     select $1, $2, t::timestamptz, 20 from unnest($3::text[]) t
+     where not exists (select 1 from slots x where x.site_id = $1 and x.program = $2 and x.starts_at = t::timestamptz)
+     returning id`,
+    [sede.id, program, inizi],
+  );
+  return creati.length;
 }
 
 /** Un battito a comando (prove automatiche e script di verifica). */
