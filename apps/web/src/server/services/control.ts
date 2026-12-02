@@ -397,7 +397,7 @@ export async function associationDashboard(user: SessionUser) {
         [user.associationId],
       );
       const activities = await q.all<Record<string, unknown>>(
-        "select a.id, a.title, a.kind, a.starts_at, a.location, a.capacity, (select count(*)::int from activity_participations p where p.activity_id = a.id) as participants from association_activities a where a.association_id = $1 order by a.starts_at",
+        "select e.id, e.title, e.kind, e.starts_at, e.place_name as location, e.capacity, (select count(*)::int from event_registrations r where r.event_id = e.id and r.status = 'attiva') as participants from prevention_events e join associations s on s.organization_id = e.organization_id where s.id = $1 and e.status <> 'cancelled' order by e.starts_at",
         [user.associationId],
       );
       const tasks = await q.all<Record<string, unknown>>("select id, kind, reason, status, created_at from human_interventions where association_id = $1 and status <> 'done' order by created_at desc", [user.associationId]);

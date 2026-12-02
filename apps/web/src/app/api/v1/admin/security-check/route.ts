@@ -31,5 +31,11 @@ export const GET = route(["administrator"], async () => {
   checks.push({ name: "Il titolare vede i propri documenti", ok: giulia.length > 0, detail: `${giulia.length} documenti` });
   const op = await withUser({ sub: FIXED.users.operatore, app_role: "institutional_operator", org: "00000000-0000-4000-8000-000000000999" }, (q) => q.all("select id from citizens"));
   checks.push({ name: "Un operatore di un altro ente non vede i cittadini", ok: op.length === 0, detail: `${op.length} righe visibili` });
+  const orphan = await withAgent("scheduling", (q) => q.one<{ n: number }>("select count(*)::int as n from slots where event_id is null and program in ('mammografia', 'cervicale')"));
+  checks.push({ name: "Ogni posto di screening appartiene a un evento", ok: (orphan?.n ?? 1) === 0, detail: `${orphan?.n} posti senza evento` });
+  const agentWrite = await withAgent("community", (q) => q.one<{ ok: boolean }>("select has_table_privilege('aida_agent', 'public.prevention_events', 'insert') and has_table_privilege('aida_agent', 'public.event_registrations', 'insert') as ok"));
+  checks.push({ name: "I moduli agentici scrivono gli eventi", ok: agentWrite?.ok === true, detail: agentWrite?.ok ? "insert consentito" : "insert negato" });
+  const userWrite = await withAgent("community", (q) => q.one<{ events: boolean; regs: boolean }>("select has_table_privilege('authenticated', 'public.prevention_events', 'insert') as events, has_table_privilege('authenticated', 'public.event_registrations', 'insert') as regs"));
+  checks.push({ name: "Gli utenti non scrivono direttamente gli eventi", ok: userWrite?.events === false && userWrite?.regs === false, detail: `eventi ${userWrite?.events}, iscrizioni ${userWrite?.regs}` });
   return { ok: checks.every((c) => c.ok), checks };
 });

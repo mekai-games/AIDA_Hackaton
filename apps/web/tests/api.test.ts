@@ -98,3 +98,14 @@ test("database: ruoli, privilegi e RLS (autoverifica)", async (t) => {
   const r = (await call("/admin/security-check", { token: admin })).data;
   for (const c of r.checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
 });
+
+test("eventi: tabella, posti agganciati e migrazione attività", async (t) => {
+  if (!up) return t.skip("server non attivo");
+  const admin = (await call("/auth/demo", { body: { account: "admin" } })).data.accessToken;
+  const r = (await call("/admin/security-check", { token: admin })).data;
+  const names = r.checks.map((c: { name: string }) => c.name);
+  for (const n of ["Ogni posto di screening appartiene a un evento", "I moduli agentici scrivono gli eventi", "Gli utenti non scrivono direttamente gli eventi"]) {
+    assert.ok(names.includes(n), `controllo mancante: ${n}`);
+  }
+  for (const c of r.checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
+});

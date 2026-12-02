@@ -234,7 +234,7 @@ export async function today(user: SessionUser, subject: Subject) {
     let association = null;
     if (m) {
       const post = await q.one<{ title: string; body: string; published_at: string }>("select title, body, published_at from association_posts where association_id = $1 order by published_at desc limit 1", [m.association_id]);
-      const act = await q.one<{ id: string; title: string; starts_at: string; location: string; kind: string }>("select id, title, starts_at, location, kind from association_activities where association_id = $1 and published and starts_at > now() order by starts_at limit 1", [m.association_id]);
+      const act = await q.one<{ id: string; title: string; starts_at: string; location: string; kind: string }>("select e.id, e.title, e.starts_at, e.place_name as location, e.kind from prevention_events e join associations a on a.organization_id = e.organization_id where a.id = $1 and e.status = 'published' and e.starts_at > now() order by e.starts_at limit 1", [m.association_id]);
       association = {
         id: m.association_id,
         name: m.name,
@@ -280,9 +280,10 @@ export async function associationView(user: SessionUser, subject: Subject) {
     const aid = m?.association_id ?? directory[0]?.id;
     const a = aid ? await q.one<Record<string, unknown>>("select id, name, description, referent_name, referent_role, phone, email, address, hours, services from associations where id = $1", [aid]) : null;
     const activities = aid ? await q.all<{ id: string; title: string; description: string; kind: string; starts_at: string; location: string; capacity: number | null; joined: boolean }>(
-      `select a.id, a.title, a.description, a.kind, a.starts_at, a.location, a.capacity,
-              exists (select 1 from activity_participations p where p.activity_id = a.id and p.citizen_id = $2) as joined
-       from association_activities a where a.association_id = $1 and a.published and a.starts_at > now() order by a.starts_at`,
+      `select e.id, e.title, e.description, e.kind, e.starts_at, e.place_name as location, e.capacity,
+              exists (select 1 from event_registrations r where r.event_id = e.id and r.citizen_id = $2 and r.status = 'attiva') as joined
+       from prevention_events e join associations s on s.organization_id = e.organization_id
+       where s.id = $1 and e.status = 'published' and e.starts_at > now() order by e.starts_at`,
       [aid, subject.citizenId],
     ) : [];
     const posts = aid ? await q.all<{ id: string; title: string; body: string; published_at: string }>("select id, title, body, published_at from association_posts where association_id = $1 order by published_at desc limit 5", [aid]) : [];
