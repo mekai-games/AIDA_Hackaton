@@ -398,10 +398,10 @@ export async function associationDashboard(user: SessionUser) {
       );
       // Eventi dell'associazione: iscritti contati sempre; nome e telefono solo con consenso all'iscrizione
       // (share_contact) o per i membri che condividono l'ambito «contatti».
-      const events = await q.all<{ id: string; title: string; kind: string; status: string; starts_at: string; place_name: string; capacity: number | null; participation: string; registered: number; contacts: { name: string; phone: string | null }[] | null }>(
+      const events = await q.all<{ id: string; title: string; kind: string; status: string; starts_at: string; place_name: string; capacity: number | null; participation: string; registered: number; contacts: { name: string; phone: string | null; consented: boolean }[] | null }>(
         `select e.id, e.title, e.kind, e.status, e.starts_at, e.place_name, e.capacity, e.participation,
                 (select count(*)::int from event_registrations r where r.event_id = e.id and r.status = 'attiva') as registered,
-                (select json_agg(json_build_object('name', c.first_name || ' ' || c.last_name, 'phone', coalesce(c.mobile, c.landline)) order by r.created_at)
+                (select json_agg(json_build_object('name', c.first_name || ' ' || c.last_name, 'phone', coalesce(c.mobile, c.landline), 'consented', r.share_contact) order by r.created_at)
                    from event_registrations r join citizens c on c.id = r.citizen_id
                    left join association_memberships m on m.citizen_id = r.citizen_id and m.association_id = $1 and m.status = 'active'
                   where r.event_id = e.id and r.status = 'attiva' and (r.share_contact or 'contatti' = any(coalesce(m.shared_scopes, '{}')))) as contacts
@@ -438,7 +438,8 @@ export async function associationDashboard(user: SessionUser) {
         events: events.map((e) => ({
           id: e.id, title: e.title, kind: e.kind, status: e.status, participation: e.participation, place: e.place_name, capacity: e.capacity, registered: e.registered,
           startsAt: new Date(e.starts_at).toISOString(), label: whenLong(e.starts_at),
-          contacts: (e.contacts ?? []).map((c) => ({ name: c.name, phone: c.phone ? maskPhone(c.phone) : null })),
+          // Numero completo solo a chi ha dato il consenso proprio per essere ricontattato; per i membri resta come nella vista persone.
+          contacts: (e.contacts ?? []).map((c) => ({ name: c.name, phone: c.phone ? (c.consented ? c.phone : maskPhone(c.phone)) : null })),
         })),
         tasks,
         privacyNote: "Vedi solo le persone che hanno collegato Rete Salute Demo e solo gli ambiti che hanno scelto di condividere; degli iscritti agli eventi vedi il numero e, solo se l'hanno scelto, nome e telefono. Nessun accesso allo spazio sanitario.",
