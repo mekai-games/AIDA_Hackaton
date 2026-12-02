@@ -3,7 +3,7 @@ import type { Q } from "../db";
 import { conflict, forbidden, notFound } from "../errors";
 import { audit, emit, notifyCitizen, track } from "../events";
 import type { AgentKey } from "../agents/registry";
-import { dayShort, whenLong } from "../util";
+import { whenLong } from "../util";
 
 /**
  * Community Agent: collegamento organizzativo tra la persona e la sua associazione.
