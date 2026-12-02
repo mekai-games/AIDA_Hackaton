@@ -560,6 +560,22 @@ async function apriAgenda(q: Q, program: string, organizationId: string, distret
      returning id`,
     [sede.id, program, inizi],
   );
+  // I posti appartengono all'evento della sede per quell'esame (quello che i cittadini vedono sulla mappa):
+  // si agganciano e, se cadono oltre il suo periodo, l'evento si allunga.
+  if (creati.length) {
+    const ev = await q.one<{ id: string }>(
+      `select id from prevention_events where site_id = $1 and topic = $2 and participation = 'posto' and status <> 'cancelled'
+       order by (status = 'published') desc, created_at limit 1`,
+      [sede.id, program],
+    );
+    if (ev) {
+      await q.all("update slots set event_id = $1 where id = any($2::uuid[])", [ev.id, creati.map((r) => (r as { id: string }).id)]);
+      await q.all(
+        `update prevention_events set ends_at = greatest(ends_at, (select max(starts_at + make_interval(mins => duration_min)) from slots where event_id = $1)), updated_at = now() where id = $1`,
+        [ev.id],
+      );
+    }
+  }
   return creati.length;
 }
 
