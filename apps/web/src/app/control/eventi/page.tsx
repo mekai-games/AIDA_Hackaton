@@ -2,9 +2,10 @@
 import { Plus } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FiloAttesa } from "@/components/aida/Filo";
-import { type ElencoEventi, TEMI } from "@/components/control/eventi";
+import { Avviso } from "@/components/control/Avviso";
+import { type ElencoEventi, type EventoCC, TEMI } from "@/components/control/eventi";
 import { EventiElenco } from "@/components/control/EventiElenco";
 import { EventoForm } from "@/components/control/EventoForm";
 import { Segmenti } from "@/components/control/Segmenti";
@@ -16,9 +17,11 @@ import { cn } from "@/lib/utils";
 
 const EventiMappa = dynamic(() => import("@/components/control/EventiMappa"), { ssr: false, loading: () => <div className="h-[360px] rounded-sheet bg-sunken" /> });
 
+type Vista = "tutti" | "miei" | "annullati";
+
 /**
- * Eventi di prevenzione: tutti quelli disponibili di tutti gli organizzatori (come nella mappa del cittadino),
- * più bozze e annullati del proprio ente. Chi organizza crea, pubblica, annulla e genera i posti.
+ * Eventi di prevenzione: tutti quelli pubblicati di tutti gli organizzatori (come nella mappa del cittadino),
+ * più bozze del proprio ente. Gli annullati stanno in una vista a parte.
  */
 export default function Eventi() {
   const user = useUser();
@@ -26,24 +29,48 @@ export default function Eventi() {
   const { data, reload } = useApi<ElencoEventi>("/prevention-events?all=1");
   useLiveRefresh(reload, (e) => e.type.startsWith("prevention_event") || e.type.startsWith("appointment"), 700);
   const [tema, setTema] = useState<string | null>(null);
-  const [chi, setChi] = useState<"tutti" | "miei">("tutti");
+  const [vista, setVista] = useState<Vista>("tutti");
   const [luogo, setLuogo] = useState<{ key: string; ids: string[] } | null>(null);
-  const [nuovo, setNuovo] = useState(false);
+  const [modulo, setModulo] = useState<{ evento?: EventoCC } | null>(null);
+  const [avviso, setAvviso] = useState<string | null>(null);
+  const [evidenza, setEvidenza] = useState<string | null>(null);
+  const chiudiAvviso = useCallback(() => setAvviso(null), []);
   const mio = data?.myOrganizationId ?? null;
-  const visibili = useMemo(() => {
-    const all = data?.items ?? [];
-    return all
-      .filter((e) => (chi === "miei" ? e.organizer.id === mio : e.status === "published" || e.organizer.id === mio))
-      .filter((e) => !tema || e.topic === tema);
-  }, [data, chi, tema, mio]);
+  const tutti = useMemo(() => data?.items ?? [], [data]);
+  const annullatiMiei = tutti.filter((e) => e.status === "cancelled" && e.organizer.id === mio);
+  const visibili = useMemo(
+    () =>
+      tutti
+        .filter((e) =>
+          vista === "annullati" ? e.status === "cancelled" && e.organizer.id === mio
+          : vista === "miei" ? e.organizer.id === mio && e.status !== "cancelled"
+          : e.status === "published" || (e.organizer.id === mio && e.status === "draft"),
+        )
+        .filter((e) => !tema || e.topic === tema),
+    [tutti, vista, tema, mio],
+  );
   const elenco = luogo ? visibili.filter((e) => luogo.ids.includes(e.id)) : visibili;
-  const temi = TEMI.filter(([k]) => (data?.items ?? []).some((e) => e.topic === k));
+  const temi = TEMI.filter(([k]) => tutti.some((e) => e.topic === k && e.status !== "cancelled"));
+  useEffect(() => {
+    if (!evidenza) return;
+    const t = setTimeout(() => setEvidenza(null), 4000);
+    return () => clearTimeout(t);
+  }, [evidenza]);
+  const conteggio = (n: number) => `${n} ${n === 1 ? "evento" : "eventi"}`;
   return (
-    <Pagina title="Eventi" wide actions={<Button onClick={() => setNuovo(true)}><Plus />Nuovo evento</Button>}>
+    <Pagina title="Eventi" wide actions={<Button onClick={() => setModulo({})}><Plus />Nuovo evento</Button>}>
       {!data ? <FiloAttesa righe={5} /> : (
         <>
           <div className="-mt-2 mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Segmenti value={chi} onChange={(v) => { setChi(v); setLuogo(null); }} options={[["tutti", "Tutti gli eventi"], ["miei", "I miei", data.items.filter((e) => e.organizer.id === mio).length || undefined]]} />
+            <Segmenti
+              value={vista}
+              onChange={(v) => { setVista(v); setLuogo(null); }}
+              options={[
+                ["tutti", "Tutti gli eventi"],
+                ["miei", "I miei", tutti.filter((e) => e.organizer.id === mio && e.status !== "cancelled").length || undefined],
+                ...(annullatiMiei.length ? [["annullati", "Annullati", annullatiMiei.length] as [Vista, string, number]] : []),
+              ]}
+            />
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema">
               {[[null, "Tutti i temi"] as [string | null, string], ...temi].map(([k, l]) => (
                 <button key={k ?? "tutti"} type="button" role="radio" aria-checked={tema === k} onClick={() => { setTema(k); setLuogo(null); }}
@@ -51,17 +78,44 @@ export default function Eventi() {
               ))}
             </div>
           </div>
-          <EventiMappa items={visibili} selected={luogo?.key ?? null} onSelect={(key, evs) => setLuogo(luogo?.key === key ? null : { key, ids: evs.map((e) => e.id) })} />
+          {vista !== "annullati" && <EventiMappa items={visibili} selected={luogo?.key ?? null} onSelect={(key, evs) => setLuogo(luogo?.key === key ? null : { key, ids: evs.map((e) => e.id) })} />}
           <div className="mt-6 flex items-baseline justify-between">
-            <p className="text-[13.5px] text-ink-3">{luogo ? `${elenco.length} ${elenco.length === 1 ? "evento" : "eventi"} in questo luogo` : `${elenco.length} ${elenco.length === 1 ? "evento" : "eventi"}`}</p>
+            <p className="text-[13.5px] text-ink-3">{luogo ? `${conteggio(elenco.length)} in questo luogo` : conteggio(elenco.length)}{vista === "tutti" && " · gli eventi online sono solo nell'elenco"}</p>
             {luogo && <button type="button" onClick={() => setLuogo(null)} className="text-[13.5px] text-accent underline-offset-4 hover:underline">Mostra tutti</button>}
           </div>
-          <EventiElenco items={elenco} ownOrg={mio} staff={staff} onChanged={() => reload(true)} />
+          <EventiElenco
+            items={elenco}
+            ownOrg={mio}
+            staff={staff}
+            onChanged={() => reload(true)}
+            onEdit={(e) => setModulo({ evento: e })}
+            onMessage={setAvviso}
+            evidenza={evidenza ? [evidenza] : null}
+            vuoto={vista === "miei" ? "Non hai eventi attivi. Creane uno con «Nuovo evento»." : vista === "annullati" ? "Nessun evento annullato." : undefined}
+          />
         </>
       )}
       <AnimatePresence>
-        {nuovo && <EventoForm staff={staff} sites={data?.sites ?? []} onClose={() => setNuovo(false)} onSaved={() => { setNuovo(false); setChi("miei"); reload(true); }} />}
+        {modulo && (
+          <EventoForm
+            key={modulo.evento?.id ?? "nuovo"}
+            staff={staff}
+            sites={data?.sites ?? []}
+            evento={modulo.evento}
+            onClose={() => setModulo(null)}
+            onSaved={(id, messaggio) => {
+              setModulo(null);
+              if (vista === "annullati") setVista("miei");
+              setTema(null);
+              setLuogo(null);
+              setAvviso(messaggio);
+              setEvidenza(id);
+              reload(true);
+            }}
+          />
+        )}
       </AnimatePresence>
+      <Avviso testo={avviso} onClose={chiudiAvviso} />
     </Pagina>
   );
 }

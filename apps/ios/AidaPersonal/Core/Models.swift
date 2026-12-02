@@ -593,7 +593,7 @@ extension String {
 
 struct PreventionEvent: Codable, Identifiable, Hashable {
     struct Organizer: Codable, Hashable { let id: String; let name: String; let kind: String; let associationId: String? }
-    struct Place: Codable, Hashable { let name: String; let address: String?; let lat: Double?; let lng: Double?; let siteId: String? }
+    struct Place: Codable, Hashable { let name: String; let address: String?; let lat: Double?; let lng: Double?; let siteId: String?; let onlineUrl: String? }
     struct Availability: Codable, Hashable { let available: Bool; let freeSlots: Int?; let registered: Int?; let capacity: Int?; let label: String }
     struct Mine: Codable, Hashable { let registered: Bool; let appointmentId: String? }
     let id: String

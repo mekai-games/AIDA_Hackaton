@@ -15,7 +15,7 @@ export interface EventoCC {
   dateLabel: string;
   organizer: { id: string; name: string; kind: "asl" | "association" | "platform"; associationId: string | null };
   campaignId: string | null;
-  place: { name: string; address: string | null; lat: number | null; lng: number | null; siteId: string | null };
+  place: { name: string; address: string | null; lat: number | null; lng: number | null; siteId: string | null; onlineUrl: string | null };
   availability: { available: boolean; freeSlots: number | null; registered: number | null; capacity: number | null; label: string };
 }
 export interface Sede { id: string; name: string; address: string; lat: number | null; lng: number | null }
@@ -27,15 +27,26 @@ export const TEMI: [string, string][] = [
   ["colon", "Colon-retto"],
   ["vaccinazioni", "Vaccinazioni"],
   ["cuore", "Cuore e pressione"],
+  ["diabete", "Diabete"],
+  ["pelle", "Pelle e nei"],
+  ["vista_udito", "Vista e udito"],
+  ["bocca", "Salute della bocca"],
+  ["salute_mentale", "Benessere psicologico"],
   ["stili_di_vita", "Stili di vita"],
   ["generale", "Prevenzione in generale"],
+  ["altro", "Altro"],
 ];
 export const TIPI: [string, string][] = [
   ["esame", "Esame"],
+  ["vaccinazione", "Vaccinazione"],
   ["informativa", "Incontro informativo"],
   ["incontro", "Incontro"],
+  ["laboratorio", "Laboratorio"],
+  ["attivita_fisica", "Attività fisica"],
+  ["online", "Online"],
   ["accompagnamento", "Accompagnamento"],
   ["sportello", "Sportello"],
+  ["altro", "Altro"],
 ];
 export const STATO_EVENTO: Record<string, { parola: string; punto: string }> = {
   draft: { parola: "Bozza", punto: "border-[1.5px] border-line-strong" },

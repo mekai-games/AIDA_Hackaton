@@ -68,6 +68,11 @@ extension PreventionEvent {
         case "vaccinazioni": return "syringe"
         case "cuore": return "heart"
         case "stili_di_vita": return "figure.walk"
+        case "diabete": return "drop"
+        case "pelle": return "sun.max"
+        case "vista_udito": return "eye"
+        case "bocca": return "mouth"
+        case "salute_mentale": return "brain.head.profile"
         default: return kind == "accompagnamento" ? "figure.2" : kind == "sportello" ? "person.crop.circle.badge.questionmark" : "person.3"
         }
     }
@@ -85,4 +90,7 @@ extension PreventionEvent {
     }
 
     var isMine: Bool { me.registered || me.appointmentId != nil }
+
+    /// Evento online: niente mappa, si partecipa dal collegamento.
+    var onlineURL: URL? { place.onlineUrl.flatMap(URL.init(string:)) }
 }
