@@ -399,8 +399,17 @@ export async function associationDashboard(user: SessionUser) {
          where r.association_id = $1 order by (r.status = 'nuova') desc, r.created_at desc`,
         [user.associationId],
       );
-      const activities = await q.all<Record<string, unknown>>(
-        "select a.id, a.title, a.kind, a.starts_at, a.location, a.capacity, (select count(*)::int from activity_participations p where p.activity_id = a.id) as participants from association_activities a where a.association_id = $1 order by a.starts_at",
+      // Eventi dell'associazione: iscritti contati sempre; nome e telefono solo con consenso all'iscrizione
+      // (share_contact) o per i membri che condividono l'ambito «contatti».
+      const events = await q.all<{ id: string; title: string; kind: string; status: string; starts_at: string; place_name: string; capacity: number | null; participation: string; registered: number; contacts: { name: string; phone: string | null; consented: boolean }[] | null }>(
+        `select e.id, e.title, e.kind, e.status, e.starts_at, e.place_name, e.capacity, e.participation,
+                (select count(*)::int from event_registrations r where r.event_id = e.id and r.status = 'attiva') as registered,
+                (select json_agg(json_build_object('name', c.first_name || ' ' || c.last_name, 'phone', coalesce(c.mobile, c.landline), 'consented', r.share_contact) order by r.created_at)
+                   from event_registrations r join citizens c on c.id = r.citizen_id
+                   left join association_memberships m on m.citizen_id = r.citizen_id and m.association_id = $1 and m.status = 'active'
+                  where r.event_id = e.id and r.status = 'attiva' and (r.share_contact or 'contatti' = any(coalesce(m.shared_scopes, '{}')))) as contacts
+         from prevention_events e join associations s on s.organization_id = e.organization_id
+         where s.id = $1 and e.status <> 'cancelled' and e.ends_at > now() - interval '1 day' order by e.starts_at`,
         [user.associationId],
       );
       const tasks = await q.all<Record<string, unknown>>("select id, kind, reason, status, created_at from human_interventions where association_id = $1 and status <> 'done' order by created_at desc", [user.associationId]);
@@ -429,9 +438,14 @@ export async function associationDashboard(user: SessionUser) {
             appointment: r.appt_at ? { label: whenLong(r.appt_at as string), site: r.appt_site } : null,
           };
         }),
-        activities: activities.map((a) => ({ ...a, startsAt: new Date(a.starts_at as string).toISOString(), label: whenLong(a.starts_at as string) })),
+        events: events.map((e) => ({
+          id: e.id, title: e.title, kind: e.kind, status: e.status, participation: e.participation, place: e.place_name, capacity: e.capacity, registered: e.registered,
+          startsAt: new Date(e.starts_at).toISOString(), label: whenLong(e.starts_at),
+          // Numero completo solo a chi ha dato il consenso proprio per essere ricontattato; per i membri resta come nella vista persone.
+          contacts: (e.contacts ?? []).map((c) => ({ name: c.name, phone: c.phone ? (c.consented ? c.phone : maskPhone(c.phone)) : null })),
+        })),
         tasks,
-        privacyNote: "Vedi solo le persone che hanno collegato Rete Salute Demo e solo gli ambiti che hanno scelto di condividere. Nessun accesso allo spazio sanitario.",
+        privacyNote: "Vedi solo le persone che hanno collegato Rete Salute Demo e solo gli ambiti che hanno scelto di condividere; degli iscritti agli eventi vedi il numero e, solo se l'hanno scelto, nome e telefono. Nessun accesso allo spazio sanitario.",
       };
     });
   }

@@ -113,8 +113,8 @@ final class APIClient {
         try await request("PATCH", path, body: body)
     }
 
-    func delete<T: Decodable>(_ path: String) async throws -> T {
-        try await request("DELETE", path, body: Optional<Empty>.none)
+    func delete<T: Decodable>(_ path: String, subject: String? = nil) async throws -> T {
+        try await request("DELETE", path, body: Optional<Empty>.none, subject: subject)
     }
 
     func raw(_ path: String) async throws -> Data {

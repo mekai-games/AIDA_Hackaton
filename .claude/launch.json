@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "aida-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 }
+    { "name": "aida-web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 },
+    { "name": "aida-web-local", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "AIDA_SECRETS_FILE=/dev/null npm run dev"], "port": 3000 }
   ]
 }

@@ -3,7 +3,7 @@ import type { Q } from "../db";
 import { conflict, forbidden, notFound } from "../errors";
 import { audit, emit, notifyCitizen, track } from "../events";
 import type { AgentKey } from "../agents/registry";
-import { dayShort, whenLong } from "../util";
+import { whenLong } from "../util";
 
 /**
  * Community Agent: collegamento organizzativo tra la persona e la sua associazione.
@@ -112,14 +112,3 @@ export async function unlinkAssociation(q: Q, citizenId: string, associationId: 
   });
 }
 
-export async function joinActivity(q: Q, citizenId: string, activityId: string, actor: { id: string }) {
-  return track(q, "community", "partecipa_attivita", { activityId }, async () => {
-    const a = await q.one<{ id: string; title: string; association_id: string; starts_at: string; capacity: number | null }>("select id, title, association_id, starts_at, capacity from association_activities where id = $1 and published", [activityId]);
-    if (!a) throw notFound("Attività");
-    const n = await q.one<{ n: number }>("select count(*)::int n from activity_participations where activity_id = $1", [activityId]);
-    if (a.capacity && (n?.n ?? 0) >= a.capacity) throw conflict("Posti esauriti per questa attività.");
-    await q.all("insert into activity_participations (activity_id, citizen_id) values ($1,$2) on conflict do nothing", [activityId, citizenId]);
-    await emit(q, { type: "activity.joined", summary: `Iscrizione a «${a.title}» (${dayShort(a.starts_at)})`, agents: ["community"], actorKind: "citizen", actorId: actor.id, citizenId, associationId: a.association_id, payload: { activityId } });
-    return { activityId, joined: true };
-  });
-}

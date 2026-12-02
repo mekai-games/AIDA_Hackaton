@@ -91,7 +91,7 @@ struct MainTabView: View {
                 pila(.today) { TodayView() }
                 pila(.pathway) { PathwayView() }
                 pila(.aida) { AssistantView() }
-                pila(.association) { AssociationView() }
+                pila(.events) { EventsView() }
                 pila(.profile) { ProfileView() }
             }
             .animation(reduce ? nil : .easeOut(duration: AidaMotion.breve), value: router.tab)
@@ -138,7 +138,7 @@ struct BarraSchede: View {
             voce(.today, "Oggi", "sun.horizon")
             voce(.pathway, "Percorso", "point.topleft.down.to.point.bottomright.curvepath")
             aida
-            voce(.association, "Associazione", "person.2")
+            voce(.events, "Eventi", "map")
             voce(.profile, "Profilo", "person.crop.circle")
         }
         .padding(.horizontal, 6)

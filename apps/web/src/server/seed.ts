@@ -18,6 +18,29 @@ export const DEMO_ACCOUNTS = [
   { key: "luca", role: "citizen", name: "Luca Rossi", label: "Cittadino · figlio di Maria (delegato dopo la chiamata)" },
 ] as const;
 
+/** Eventi per (sede, programma) con i posti di screening: stessa regola della migrazione 0006. */
+const SITE_EVENTS_SQL = `
+with g as (
+  select sl.site_id, sl.program, min(sl.starts_at) as first_at, max(sl.starts_at + make_interval(mins => sl.duration_min)) as last_at
+  from slots sl where sl.program in ('mammografia', 'cervicale') and sl.event_id is null
+  group by sl.site_id, sl.program
+)
+insert into prevention_events (organization_id, campaign_id, topic, kind, title, description, audience, participation, starts_at, ends_at, site_id, place_name, address, lat, lng, status)
+select s.organization_id,
+       (select c.id from prevention_campaigns c where c.organization_id = s.organization_id and c.program = g.program and c.status = 'active' order by c.starts_on desc limit 1),
+       g.program, 'esame',
+       case when g.program = 'mammografia' then (case when s.saturday = 'solo_sabato' then 'Mammografia il sabato · ' else 'Mammografia · ' end) || s.name
+            else 'Pap test e HPV test · ' || s.name end,
+       case when g.program = 'mammografia' then 'Mammografia di screening gratuita del programma regionale. Scegli giorno e orario tra i posti liberi.'
+            else 'Pap test o HPV test di screening gratuito del programma regionale. Scegli giorno e orario tra i posti liberi.' end,
+       case when g.program = 'mammografia' then 'Donne tra 50 e 69 anni, come previsto dal programma di screening'
+            else 'Donne tra 25 e 64 anni, come previsto dal programma di screening' end,
+       'posto', g.first_at, g.last_at, s.id, s.name, s.address, s.lat, s.lng,
+       case when s.lat is not null and s.lng is not null then 'published' else 'draft' end
+from g join sites s on s.id = g.site_id;
+update slots sl set event_id = e.id from prevention_events e
+where e.site_id = sl.site_id and e.topic = sl.program and e.participation = 'posto' and sl.event_id is null;`;
+
 export const DISTRICTS = ["Centro", "Periferia Est", "Colline", "Litorale"] as const;
 
 /** Identificativi stabili: le sessioni (web e app) restano valide anche dopo il ripristino della demo. */
@@ -146,17 +169,6 @@ export async function seedDemo() {
       "id",
     )) as { id: string }[];
 
-    await insertMany(
-      q,
-      "association_activities",
-      ["association_id", "title", "description", "kind", "starts_at", "location", "capacity"],
-      [
-        [assoc.id, "Come funziona lo screening: incontro informativo", "Un'ora per capire a cosa servono i programmi di screening e come si svolgono gli esami, con materiali del Ministero della Salute. Nessuna valutazione personale.", "informativa", at(6, 17, 30).toISOString(), "Sede Rete Salute Demo, Via dei Tigli 12", 30],
-        [assoc.id, "Sportello prenotazioni assistite", "Aiuto pratico per spostare un appuntamento, aggiungere un promemoria o capire una lettera di invito.", "sportello", at(3, 10, 0).toISOString(), "Casa della Comunità Est", 12],
-        [assoc.id, "Accompagnamento di gruppo · Unità mobile Colline", "Partenza in gruppo con i volontari per gli appuntamenti del sabato all'unità mobile.", "accompagnamento", at(nextWeekday(today, 6, 8), 8, 45).toISOString(), "Piazza del Mercato, Colline", 8],
-        [assoc.id, "Caffè della prevenzione", "Incontro informale con le volontarie: domande organizzative, orari, trasporti.", "incontro", at(13, 16, 0).toISOString(), "Biblioteca di quartiere, Litorale", 20],
-      ],
-    );
     await insertMany(
       q,
       "association_posts",
@@ -332,12 +344,37 @@ export async function seedDemo() {
       ],
       "id",
     )) as { id: string }[];
-    await insertMany(
+    const [campGiornata] = await insertMany(
       q,
       "prevention_campaigns",
       ["organization_id", "name", "program", "district", "description", "starts_on", "ends_on", "status"],
       [[asl.id, "Giornata di prevenzione · Litorale", "giornata", "Litorale", "Bozza: open day con l'unità mobile e i volontari di Rete Salute Demo.", isoDate(addDays(today, 40)), isoDate(addDays(today, 40)), "draft"]],
-    );
+      "id",
+    ) as { id: string }[];
+
+    // ───────── Eventi di prevenzione ─────────
+    // Un evento per (sede, programma) con i posti di screening, come nella migrazione 0006.
+    await q.exec(SITE_EVENTS_SQL);
+    const ev = (title: string, topic: string, kind: string, participation: string, start: Date, hours: number, place: [string, number, number], extra: { org?: string; capacity?: number | null; audience?: string | null; campaign?: string | null; status?: string; description: string }) => [
+      extra.org ?? assocOrg.id, extra.campaign ?? null, topic, kind, title, extra.description, extra.audience ?? null, participation,
+      start.toISOString(), new Date(start.getTime() + hours * 3600e3).toISOString(), place[0], place[0], place[1], place[2], extra.capacity ?? null, extra.status ?? "published",
+    ];
+    const SEDE: [string, number, number] = ["Sede Rete Salute Demo, Via dei Tigli 12", 41.9071, 12.4893];
+    const [incontro] = (await insertMany(
+      q,
+      "prevention_events",
+      ["organization_id", "campaign_id", "topic", "kind", "title", "description", "audience", "participation", "starts_at", "ends_at", "place_name", "address", "lat", "lng", "capacity", "status"],
+      [
+        ev("Come funziona lo screening: incontro informativo", "generale", "informativa", "iscrizione", at(6, 17, 30), 1, SEDE, { capacity: 30, audience: "Tutte e tutti, in particolare chi ha ricevuto una lettera di invito", description: "Un'ora per capire a cosa servono i programmi di screening e come si svolgono gli esami, con materiali del Ministero della Salute. Nessuna valutazione personale." }),
+        ev("Sportello prenotazioni assistite", "generale", "sportello", "iscrizione", at(3, 10, 0), 2, ["Casa della Comunità Est", 41.8986, 12.5482], { capacity: 12, description: "Aiuto pratico per spostare un appuntamento, aggiungere un promemoria o capire una lettera di invito." }),
+        ev("Accompagnamento di gruppo · Unità mobile Colline", "mammografia", "accompagnamento", "iscrizione", at(nextWeekday(today, 6, 8), 8, 45), 4, ["Piazza del Mercato, Colline", 41.8125, 12.6744], { capacity: 8, audience: "Chi ha un appuntamento di mammografia il sabato all'unità mobile", description: "Partenza in gruppo con i volontari per gli appuntamenti del sabato all'unità mobile." }),
+        ev("Caffè della prevenzione", "generale", "incontro", "libero", at(13, 16, 0), 2, ["Biblioteca di quartiere, Litorale", 41.7352, 12.2877], { description: "Incontro informale con le volontarie: domande organizzative, orari, trasporti. Ingresso libero." }),
+        ev("Cuore e pressione: misurala con noi", "cuore", "informativa", "iscrizione", at(9, 10, 0), 3, ["Ospedale Centrale", 41.9028, 12.4964], { org: asl.id, capacity: 40, audience: "Adulti dai 40 anni in su", description: "Incontro informativo dell'ASL su pressione arteriosa e stili di vita, con misurazione della pressione per chi lo desidera. Non sostituisce il parere del medico." }),
+        ev("Giornata di prevenzione · Litorale", "generale", "incontro", "libero", at(40, 9, 0), 8, ["Lungomare, Litorale", 41.7321, 12.2785], { org: asl.id, campaign: campGiornata.id, status: "draft", description: "Open day con l'unità mobile e i volontari di Rete Salute Demo: informazioni sui programmi di screening e sulle vaccinazioni raccomandate." }),
+      ],
+      "id",
+    )) as { id: string }[];
+    await q.all("insert into event_registrations (event_id, citizen_id, share_contact) values ($1, $2, true)", [incontro.id, FIXED.giulia]);
 
     // ───────── Storico del ciclo precedente (30%): base per i punteggi di canale ─────────
     const hist: unknown[][] = [];

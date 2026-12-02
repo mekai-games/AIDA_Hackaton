@@ -18,14 +18,6 @@ final class AssociationModel {
         } catch { if data == nil { self.error = (error as? LocalizedError)?.errorDescription } }
     }
 
-    func join(_ activity: AssociationActivity, subject: String?) async {
-        do {
-            let _: OkResponse = try await APIClient.shared.post("/me/activities/\(activity.id)/join", subject: subject)
-            toast = "Ci sei"
-            await load(subject: subject)
-        } catch { self.error = (error as? LocalizedError)?.errorDescription; Haptics.error() }
-    }
-
     func link(_ id: String, scopes: [String]) async {
         struct B: Encodable { let associationId: String; let scopes: [String] }
         do {
@@ -64,7 +56,9 @@ struct AssociationView: View {
     @State private var condivisione = false
     @State private var daCollegare: DirectoryEntry?
     @State private var sceltaAssociazione = false
-    @State private var attivitaScelta: AssociationActivity?
+    @State private var eventoAperto: PreventionEvent?
+    /// Aperta dal Profilo (con la barra di navigazione per tornare indietro).
+    var pushed = false
 
     private var isSelf: Bool { session.currentSubject?.isSelf ?? true }
     private var titolo: String {
@@ -99,7 +93,8 @@ struct AssociationView: View {
             .refreshable { await reload() }
         }
         .velaBarraDiStato()
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(pushed ? .visible : .hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .confirmationToast($model.toast)
         .task(id: "\(session.currentSubject?.citizenId ?? "")-\(sync.reloadToken)") { await reload() }
         .sheet(isPresented: $chiediAiuto) {
@@ -123,12 +118,7 @@ struct AssociationView: View {
             ForEach(model.data?.directory ?? []) { e in Button(e.name) { daCollegare = e } }
             Button("Non ora", role: .cancel) {}
         }
-        .confirmationDialog(attivitaScelta.map { "Partecipi a \($0.title)?" } ?? "", isPresented: Binding(get: { attivitaScelta != nil }, set: { if !$0 { attivitaScelta = nil } }), titleVisibility: .visible, presenting: attivitaScelta) { act in
-            Button("Sì, partecipo") { Task { await model.join(act, subject: session.subjectHeader) } }
-            Button("Non ora", role: .cancel) {}
-        } message: { act in
-            Text("\(act.dateLabel.capFirst), \(act.location)")
-        }
+        .navigationDestination(item: $eventoAperto) { e in EventDetailView(event: e) { _ in Task { await reload() } } }
     }
 
     private func reload() async { await model.load(subject: session.subjectHeader) }
@@ -159,12 +149,14 @@ struct AssociationView: View {
             GruppoCampagne(campagne: campagne).passo(3)
         }
 
-        if let acts = a.activities, !acts.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                TitoloGruppo("Prossime attività")
-                ForEach(Array(acts.prefix(3).enumerated()), id: \.element.id) { i, act in
+        if let evs = a.events, !evs.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                TitoloGruppo("I suoi eventi")
+                ForEach(Array(evs.prefix(4).enumerated()), id: \.element.id) { i, e in
                     if i > 0 { Linea() }
-                    attivita(act, puoPartecipare: d.canRequestSupport)
+                    RigaPersona(titolo: e.title, sottotitolo: "\(e.whenShort) · \(e.place.name)", azione: e.isMine ? "Ci sei" : nil) {
+                        SimboloTondo(simbolo: e.symbol, size: 44)
+                    } onTap: { eventoAperto = e }
                 }
             }
             .passo(3)
@@ -254,40 +246,6 @@ struct AssociationView: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func attivita(_ act: AssociationActivity, puoPartecipare: Bool) -> some View {
-        Button {
-            guard !act.joined, puoPartecipare else { return }
-            Haptics.tap()
-            attivitaScelta = act
-        } label: {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.quandoBreve(act)).font(.footnote.weight(.semibold)).foregroundStyle(AidaColor.accent).lineLimit(1)
-                    Text(act.title).font(.body.weight(.semibold)).foregroundStyle(AidaColor.text).multilineTextAlignment(.leading).lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                if act.joined {
-                    ParolaStato(testo: "Ci sei", colore: AidaStatus.confirmed)
-                } else if puoPartecipare {
-                    Text("Partecipa").font(.subheadline.weight(.semibold)).foregroundStyle(AidaColor.accent)
-                }
-            }
-            .padding(.vertical, 10)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(act.joined ? "Partecipi già" : puoPartecipare ? "Tocca per partecipare" : "")
-    }
-
-    /// "Ven 4 dic · 10:00"
-    private static func quandoBreve(_ act: AssociationActivity) -> String {
-        guard let d = AidaDate.parse(act.startsAt) else { return act.dateLabel.capFirst }
-        let giorno = "\(AidaDate.weekdayShort(d)) \(AidaDate.dayNumber(d)) \(AidaDate.monthShort(d).lowercased())".replacingOccurrences(of: ".", with: "")
-        return "\(giorno) · \(AidaDate.time(act.startsAt))"
     }
 
     // MARK: Non collegata

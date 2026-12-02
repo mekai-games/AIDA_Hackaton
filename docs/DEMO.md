@@ -14,7 +14,7 @@ Prima di iniziare: `npm run dev`, Control Center → menu utente → Impostazion
 | 8 | | Maria accetta e chiede di avvisare Luca | "Cosa è cambiato": appuntamento spostato; Luca delegato con consenso a voce; SMS simulato |
 | 9 | **Oggi** + Gestionale simulato | cifre e filo aggiornati, avviso "spostato" | "Nessun dato duplicato: è lo stesso stato." |
 | 10 | App iOS come **Luca** | compare "Maria" nel selettore, con il nuovo appuntamento; notifica generica | "Maria non ha uno smartphone. Suo figlio sì." |
-| 11 | App → Associazione → **Chiedi aiuto** (o assistente: "Mia madre ha bisogno di qualcuno che la accompagni sabato") | richiesta di accompagnamento con conferma | "Nessuna modifica senza conferma esplicita." |
+| 11 | App → **Eventi**: filtro «Mammografia», la mappa mostra dove e quando; si apre un evento e si prenota un orario (o ci si iscrive a un incontro di Rete Salute Demo). Poi Profilo → Associazione → **Chiedi aiuto** (o assistente: "Mia madre ha bisogno di qualcuno che la accompagni sabato") | prenotazione diretta finché ci sono posti; richiesta di accompagnamento con conferma | "Si parte da cosa interessa, non da chi lo organizza. Nessuna modifica senza conferma esplicita." |
 | 12 | Control Center come **Rete Salute Demo** → **Rete** | la richiesta è in cima; "Prendi in carico" | "L'associazione vede solo ciò che la persona ha scelto di condividere." |
 
 Chiusura facoltativa: **Analisi** → "Cosa ferma le persone" → **Cerca temi ricorrenti** (proposta di categoria da approvare) → **Scenario a 20 giorni** ("scenario con ipotesi dichiarate, non previsione"). In **Dal vivo → Rivedi** si riguarda la telefonata passo per passo.

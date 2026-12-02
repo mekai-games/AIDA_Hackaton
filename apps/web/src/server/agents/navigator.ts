@@ -7,6 +7,7 @@ import { badRequest, conflict, notFound } from "../errors";
 import { emit } from "../events";
 import { screenOutput, screenText } from "../guardian";
 import { dayLong, timeShort, whenLong } from "../util";
+import { listPreventionEvents, type PreventionEventView, TOPIC_LABEL, TOPICS } from "../services/prevention-events";
 import { kbMatch, kbPrompt } from "./knowledge";
 import type { AgentKey } from "./registry";
 import { createSupportRequest, SUPPORT_KIND_LABEL } from "../services/community";
@@ -32,7 +33,8 @@ export type Block =
   | { type: "safety"; level: "clinical" | "emergency" | "medication"; text: string; callNumber?: string }
   | { type: "done"; text: string }
   | { type: "support"; request: Record<string, unknown> }
-  | { type: "suggestions"; items: string[] };
+  | { type: "suggestions"; items: string[] }
+  | { type: "events"; items: PreventionEventView[] };
 
 interface Turn {
   user: SessionUser;
@@ -42,11 +44,11 @@ interface Turn {
   conversationId: string;
 }
 
-const SYSTEM = `Sei Aida, l'assistente digitale (un'intelligenza artificiale) dell'app Aida Personal. Aiuti la persona a capire e organizzare il percorso di prevenzione GIÀ definito dai professionisti sanitari: prossimo appuntamento, dove andare, cosa portare (documenti amministrativi), come contattare la struttura o l'associazione, come chiedere supporto.
+const SYSTEM = `Sei Aida, l'assistente digitale (un'intelligenza artificiale) dell'app Aida Personal. Aiuti la persona a capire e organizzare il percorso di prevenzione GIÀ definito dai professionisti sanitari: prossimo appuntamento, dove andare, cosa portare (documenti amministrativi), come contattare la struttura o l'associazione, come chiedere supporto, quali eventi di prevenzione sono disponibili (esami con posti liberi, incontri) per prenotarli o iscriversi dalla scheda Eventi.
 
 Regole:
 - Usa solo le informazioni restituite dagli strumenti. Non inventare date, luoghi o stati. Se un dato non c'è, dillo.
-- Le schede (appuntamento, date, associazione, documenti, indicazioni) vengono mostrate automaticamente dall'app quando usi lo strumento: nel testo scrivi solo una frase breve che le introduca, senza ripetere ogni dettaglio.
+- Le schede (appuntamento, date, eventi, associazione, documenti, indicazioni) vengono mostrate automaticamente dall'app quando usi lo strumento: nel testo scrivi solo una frase breve che le introduca, senza ripetere ogni dettaglio.
 - Per spostare o confermare un appuntamento o inviare una richiesta di supporto usa gli strumenti "proponi_…": creano una scheda di conferma. Non dire mai che l'operazione è fatta: la persona deve confermare.
 - Non fare diagnosi, non interpretare referti, sintomi o esami, non dare indicazioni su farmaci, integratori o vaccini, non valutare il rischio personale. Per queste domande: chiedi al medico; in emergenza chiama il 112.
 - Non modificare percorsi clinici. L'avanzamento del percorso indica solo attività svolte.
@@ -64,7 +66,12 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
   { name: "percorso", description: "Passi del percorso di prevenzione assegnato dall'ente, con stato organizzativo.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "documenti_condivisi", description: "Elenco (solo titoli, date e provenienza) dei documenti condivisi da fonti autorizzate. Non restituisce il contenuto.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "contatti_associazione", description: "Profilo, referente e contatti dell'associazione collegata.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
-  { name: "attivita_associazione", description: "Attività informative e di accompagnamento pubblicate dall'associazione.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
+  {
+    name: "eventi_vicini",
+    description: "Eventi di prevenzione disponibili (esami con posti liberi, incontri informativi, accompagnamenti, sportelli), di qualunque organizzatore. Filtra per tema se la persona ne indica uno. Mostra una scheda: la persona li apre dalla scheda Eventi.",
+    strict: true,
+    input_schema: { type: "object", properties: { tema: { type: ["string", "null"], enum: [...TOPICS, null] } }, required: ["tema"], additionalProperties: false },
+  },
   {
     name: "proponi_date",
     description: "Cerca date alternative libere per spostare l'appuntamento. Mostra le opzioni; la persona ne sceglie una.",
@@ -131,18 +138,22 @@ async function runTool(name: string, input: Record<string, unknown>, t: Turn): P
       t.blocks.push({ type: "documents", items: docs });
       return `${docs.length} documenti: ${docs.map((d) => `${d.title} (${d.kindLabel}, da ${d.sharedBy}, ${d.sharedAtLabel})`).join("; ")}. Ricorda: Aida non interpreta i documenti.`;
     }
-    case "contatti_associazione":
-    case "attivita_associazione": {
+    case "contatti_associazione": {
       const v = await associationView(t.user, t.subject);
-      if (!v.membership || v.membership.status !== "active" || !v.association) return "Nessuna associazione collegata. La persona può collegarne una dalla sezione Associazione.";
+      if (!v.membership || v.membership.status !== "active" || !v.association) return "Nessuna associazione collegata. La persona può collegarne una dal Profilo.";
       t.agents.add("community");
-      if (name === "contatti_associazione") {
-        const a = v.association as Record<string, unknown>;
-        t.blocks.push({ type: "association", association: { id: a.id, name: a.name, phone: a.phone, email: a.email, hours: a.hours, address: a.address, referent: a.referent } });
-        return `${a.name}: referente ${(a.referent as { name: string }).name}, telefono ${a.phone}, orari ${a.hours}.`;
-      }
-      const acts = (v.association.activities as { title: string; dateLabel: string; location: string }[]) ?? [];
-      return acts.length ? acts.map((x) => `${x.title} · ${x.dateLabel} · ${x.location}`).join("\n") : "Nessuna attività in programma.";
+      const a = v.association as Record<string, unknown>;
+      t.blocks.push({ type: "association", association: { id: a.id, name: a.name, phone: a.phone, email: a.email, hours: a.hours, address: a.address, referent: a.referent } });
+      return `${a.name}: referente ${(a.referent as { name: string }).name}, telefono ${a.phone}, orari ${a.hours}.`;
+    }
+    case "eventi_vicini": {
+      const tema = typeof input.tema === "string" && TOPICS.includes(input.tema) ? input.tema : null;
+      const { items } = await listPreventionEvents(t.user, { topic: tema, subject: t.subject });
+      t.agents.add("community");
+      if (!items.length) return tema ? `Nessun evento disponibile per «${TOPIC_LABEL[tema]}» in questo momento.` : "Nessun evento disponibile in questo momento.";
+      const top = items.slice(0, 5);
+      t.blocks.push({ type: "events", items: top });
+      return `Eventi mostrati: ${top.map((e) => `${e.title} · ${e.dateLabel} · ${e.place.name} · ${e.availability.label}`).join("; ")}. La persona li apre dalla scheda per prenotare o iscriversi.`;
     }
     case "proponi_date": {
       const a = await nextAppt(t, apptId);
@@ -173,7 +184,7 @@ async function runTool(name: string, input: Record<string, unknown>, t: Turn): P
     }
     case "proponi_richiesta_supporto": {
       const v = await associationView(t.user, t.subject);
-      if (!v.membership || v.membership.status !== "active") return "Nessuna associazione collegata: suggerisci di collegarla dalla sezione Associazione.";
+      if (!v.membership || v.membership.status !== "active") return "Nessuna associazione collegata: suggerisci di collegarla dal Profilo.";
       if (!v.canRequestSupport) return "La delega non consente di chiedere supporto.";
       const a = input.collega_appuntamento ? await nextAppt(t) : null;
       const kind = String(input.tipo);
@@ -219,6 +230,15 @@ async function claudeReply(t: Turn, history: Anthropic.Beta.BetaMessageParam[], 
   return "Ecco quello che ho trovato.";
 }
 
+const TOPIC_HINTS: Record<string, RegExp> = {
+  mammografia: /mammograf|seno/,
+  cervicale: /pap|hpv|cervic|collo dell'utero/,
+  colon: /colon|retto|sangue occulto/,
+  vaccinazioni: /vaccin/,
+  cuore: /cuore|pression|cardi/,
+  stili_di_vita: /stili di vita|alimentaz|fumo|attività fisica/,
+};
+
 /** Motore a regole, usato se Claude non è disponibile: stesse funzioni, risposte da modello fisso. */
 async function rulesReply(t: Turn, text: string): Promise<string> {
   const s = text.toLowerCase();
@@ -250,6 +270,11 @@ async function rulesReply(t: Turn, text: string): Promise<string> {
   if (/(referti|documenti condivisi|i miei documenti)/.test(s)) {
     await runTool("documenti_condivisi", {}, t);
     return "Ecco i documenti condivisi dalle strutture. Aida non li interpreta: per il contenuto chiedi al medico.";
+  }
+  if (/(event|incontr|open day|iniziativ|giornata)/.test(s)) {
+    const tema = Object.entries(TOPIC_HINTS).find(([, re]) => re.test(s))?.[0] ?? null;
+    const r = await runTool("eventi_vicini", { tema }, t);
+    return r.startsWith("Nessun") ? r : "Ecco gli eventi disponibili. Tocca quello che ti interessa per prenotare o iscriverti.";
   }
   if (/(associazion|referente|volontar)/.test(s)) {
     const r = await runTool("contatti_associazione", {}, t);

@@ -340,6 +340,8 @@ function VistaRete({ d, reload }: { d: CasiRete; reload: () => void }) {
         {d.richieste.map((r) => <RigaRichiesta key={r.id} r={r} onDone={reload} />)}
       </Sezione>
 
+      <EventiAssociazione />
+
       <section className="mt-14">
         <h2 className="font-display text-[21px] font-semibold tracking-[-0.02em]">Volontari</h2>
         <ul className="mt-4 border-t border-line">
@@ -355,6 +357,29 @@ function VistaRete({ d, reload }: { d: CasiRete; reload: () => void }) {
         </ul>
       </section>
     </>
+  );
+}
+
+interface EventoRete { id: string; title: string; status: string; participation: string; label: string; place: string; capacity: number | null; registered: number; contacts: { name: string; phone: string | null }[] }
+
+/** Gli eventi organizzati dall'associazione: iscritti e, per chi ha acconsentito, il recapito per ricontattarli. */
+function EventiAssociazione() {
+  const { data, reload } = useApi<{ mode: string; events?: EventoRete[] }>("/associations/dashboard");
+  useLiveRefresh(reload, (e) => e.type.startsWith("prevention_event") || e.type.startsWith("appointment"));
+  const eventi = data?.mode === "association" ? data.events ?? [] : [];
+  return (
+    <Sezione titolo="I vostri eventi" conta={eventi.length} spiega="Iscritti agli eventi che organizzate. Il numero completo compare solo per chi ha chiesto di essere ricontattato." vuoto={data ? "Nessun evento in programma. Li create da Eventi." : "Carico gli eventi…"}>
+      {eventi.map((e) => (
+        <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-8 border-b border-line py-4">
+          <div className="min-w-0">
+            <p className="text-[15px] font-medium">{e.title}{e.status === "draft" && <span className="ml-2 text-[12px] font-normal text-ink-3">bozza</span>}</p>
+            <p className="text-[12.5px] text-ink-3">{maiuscola(e.label)} · {e.place}</p>
+            {e.contacts.length > 0 && <p className="mt-1.5 text-[13px] leading-snug text-ink-2">Contatti condivisi: {e.contacts.map((c) => `${c.name}${c.phone ? ` (${c.phone})` : ""}`).join(", ")}</p>}
+          </div>
+          <p className="text-[13.5px] text-ink-2 tabular">{e.participation === "libero" ? "Accesso libero" : `${e.registered}${e.capacity ? ` di ${e.capacity}` : ""} iscritti`}</p>
+        </li>
+      ))}
+    </Sezione>
   );
 }
 

@@ -4,7 +4,7 @@ import { env } from "../env";
 import { badRequest, conflict, notFound } from "../errors";
 import { audit, emit, notifyCitizen, track } from "../events";
 import type { AgentKey } from "../agents/registry";
-import { dayShort, romeParts, romeWeekday, timeShort, whenLong } from "../util";
+import { dayShort, PROGRAM_SHORT, romeParts, romeWeekday, timeShort, whenLong } from "../util";
 import { syncScreeningPathway } from "./pathway";
 
 /** Scheduling Agent: disponibilità, conferme, spostamenti, disdette, promemoria. Esegue come `aida_agent`. */
@@ -199,7 +199,8 @@ export async function rescheduleAppointment(q: Q, apptId: string, slotId: string
     if (!taken.length) throw conflict("Questo posto è appena stato occupato. Scegli un'altra data.");
     if (a.slot_id) await q.all("update slots set status='free' where id=$1", [a.slot_id]);
     await q.all(
-      `update appointments set slot_id=$2, site_id=$3, starts_at=$4, status='rescheduled', rescheduled_from=$5, confirmed_at=now(), confirmed_via=$6, reminder_sent_at=null, updated_at=now() where id=$1`,
+      `update appointments set slot_id=$2, site_id=$3, starts_at=$4, status='rescheduled', rescheduled_from=$5, confirmed_at=now(), confirmed_via=$6, reminder_sent_at=null,
+         organization_id=(select organization_id from sites where id=$3), updated_at=now() where id=$1`,
       [a.id, slot.id, slot.site_id, slot.starts_at, a.starts_at, via],
     );
     if (a.invitation_id) await q.all("update invitations set status='spostato', updated_at=now() where id=$1", [a.invitation_id]);
@@ -221,6 +222,72 @@ export async function rescheduleAppointment(q: Q, apptId: string, slotId: string
       payload: { appointmentId: a.id, via, from: a.starts_at, to: slot.starts_at, site: slot.name },
     });
     return { appointmentId: a.id, startsAt: slot.starts_at, siteName: slot.name, siteAddress: slot.address, label: `${whenLong(slot.starts_at)}, ${slot.name}`, previous: a.starts_at };
+  }, opts);
+}
+
+/**
+ * Prenotazione diretta di un posto (da un evento di prevenzione), aperta a chiunque finché ci sono posti.
+ * - Se la persona ha già un appuntamento attivo dello stesso programma (di un invito o no), lo sposta: mai due appuntamenti.
+ * - Altrimenti crea l'appuntamento confermato; se ha un invito aperto della campagna dello stesso programma,
+ *   lo lega all'invito e l'invito risulta confermato (la campagna lo conta, gli agenti smettono di sollecitare).
+ * Il posto si prende in modo condizionato nella stessa transazione: con due prenotazioni simultanee una sola riesce.
+ */
+export async function bookSlot(q: Q, citizenId: string, slotId: string, via: Via, actor: Actor, opts: { from?: AgentKey; correlationId?: string | null } = {}) {
+  return track(q, "scheduling", "prenota", { slotId, via }, async () => {
+    // Una prenotazione alla volta per persona: due richieste simultanee non creano due appuntamenti.
+    await q.all("select id from citizens where id = $1 for update", [citizenId]);
+    const slot = await q.one<{ id: string; program: string; status: string; starts_at: string; site_id: string; duration_min: number; name: string; address: string; organization_id: string }>(
+      "select sl.id, sl.program, sl.status, sl.starts_at, sl.site_id, sl.duration_min, s.name, s.address, s.organization_id from slots sl join sites s on s.id = sl.site_id where sl.id = $1",
+      [slotId],
+    );
+    if (!slot) throw badRequest("Posto non trovato.");
+    if (!["mammografia", "cervicale"].includes(slot.program)) throw badRequest("Questo posto non si prenota dall'app.");
+    if (slot.status !== "free") throw conflict("Questo posto non è più disponibile. Scegli un altro orario.");
+    if (new Date(slot.starts_at).getTime() < Date.now() + 3600e3) throw badRequest("Il posto scelto è troppo vicino o già passato.");
+
+    const inv = await q.one<{ id: string }>(
+      `select i.id from invitations i join prevention_campaigns c on c.id = i.campaign_id
+       where i.citizen_id = $1 and c.program = $2 and c.status = 'active' and i.status not in ('rifiutato', 'gia_fatto', 'presentata', 'disdetto')
+       order by i.invited_at desc limit 1`,
+      [citizenId, slot.program],
+    );
+    const existing = await q.one<{ id: string }>(
+      `select a.id from appointments a left join slots sl on sl.id = a.slot_id
+       where a.citizen_id = $1 and a.status not in ('cancelled', 'completed') and a.starts_at > now()
+         and coalesce(sl.program, case when a.title ilike 'mammografia%' then 'mammografia' else 'cervicale' end) = $2
+       order by (a.invitation_id is not distinct from $3::uuid) desc, a.starts_at limit 1`,
+      [citizenId, slot.program, inv?.id ?? null],
+    );
+    if (existing) {
+      const out = await rescheduleAppointment(q, existing.id, slotId, via, actor, { from: opts.from, correlationId: opts.correlationId });
+      return { appointmentId: out.appointmentId, startsAt: out.startsAt, siteName: out.siteName, label: out.label, moved: true };
+    }
+
+    const taken = await q.all("update slots set status = 'taken' where id = $1 and status = 'free' returning id", [slot.id]);
+    if (!taken.length) throw conflict("Questo posto è appena stato occupato. Scegli un altro orario.");
+    const appt = await q.one<{ id: string }>(
+      `insert into appointments (citizen_id, invitation_id, organization_id, site_id, slot_id, title, kind, starts_at, duration_min, status, confirmed_at, confirmed_via)
+       values ($1, $2, $3, $4, $5, $6, 'screening', $7, $8, 'confirmed', now(), $9) returning id`,
+      [citizenId, inv?.id ?? null, slot.organization_id, slot.site_id, slot.id, PROGRAM_SHORT[slot.program], slot.starts_at, slot.duration_min, via],
+    );
+    if (inv) await q.all("update invitations set status = 'confermato', updated_at = now() where id = $1", [inv.id]);
+    const who = await q.one<{ first_name: string; last_name: string }>("select first_name, last_name from citizens where id = $1", [citizenId]);
+    await audit(q, { entity: "appointment", entityId: appt!.id, action: "prenotazione", field: "status", before: null, after: { startsAt: slot.starts_at, site: slot.name }, actorKind: actor.kind, actorId: actor.id, organizationId: slot.organization_id, reason: VIA_LABEL[via] });
+    await notifyCitizen(q, citizenId, { kind: "appuntamento_nuovo", title: "Appuntamento prenotato", body: `${PROGRAM_SHORT[slot.program]}: ${whenLong(slot.starts_at)}, ${slot.name}.`, refType: "appointment", refId: appt!.id });
+    await syncScreeningPathway(q, citizenId);
+    await emit(q, {
+      type: "appointment.confirmed",
+      summary: `${who?.first_name ?? "Una persona"} ${who?.last_name?.charAt(0) ?? ""}. ha prenotato ${PROGRAM_SHORT[slot.program].toLowerCase()} · ${whenLong(slot.starts_at)}, ${slot.name} (${VIA_LABEL[via]})`,
+      agents: [opts.from ?? "orchestrator", "scheduling"].filter((x, i, arr) => arr.indexOf(x) === i) as AgentKey[],
+      actorKind: actor.kind,
+      actorId: actor.id,
+      citizenId,
+      invitationId: inv?.id ?? null,
+      organizationId: slot.organization_id,
+      correlationId: opts.correlationId,
+      payload: { appointmentId: appt!.id, via, startsAt: slot.starts_at, site: slot.name, booked: true },
+    });
+    return { appointmentId: appt!.id, startsAt: slot.starts_at, siteName: slot.name, label: `${whenLong(slot.starts_at)}, ${slot.name}`, moved: false };
   }, opts);
 }
 

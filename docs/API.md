@@ -36,11 +36,14 @@ Base: `/api/v1` · JSON camelCase · schemi zod in `packages/contracts/src/index
 | POST | `/me/appointments/{id}/reminder` | `{ enabled }` |
 | GET | `/me/appointments/{id}/calendar` | file `.ics` con promemoria il giorno prima |
 | GET | `/me/documents`, `/me/documents/{id}` | schema clinico: titolare o delegato con ambito `documenti`; contenuti sintetici, mai interpretati |
-| GET | `/me/association` | profilo, attività, comunicazioni, richieste, ambiti disponibili, elenco associazioni |
+| GET | `/me/association` | profilo, eventi dell'associazione, comunicazioni, richieste, ambiti disponibili, elenco associazioni |
 | POST | `/me/association/link` | `{ associationId, scopes[] }` — consenso esplicito e revocabile |
 | POST | `/me/association/unlink` | `{ associationId }` |
 | GET / POST | `/me/support-requests` | `{ kind, message, appointmentId?, preferredTime? }` |
-| POST | `/me/activities/{id}/join` | iscrizione ad attività pubblicate |
+| GET | `/prevention-events?topic=` | eventi di prevenzione disponibili (tutti gli organizzatori), con temi, luogo e coordinate, disponibilità e `me` (iscritto / appuntamento) |
+| GET | `/prevention-events/{id}` · `/prevention-events/{id}/slots?day=YYYY-MM-DD` | dettaglio con giorni liberi; orari liberi del giorno (ora di Roma) |
+| POST | `/me/prevention-events/{id}/book` `{ slotId, confirm: true }` | prenota un orario: chiunque, finché ci sono posti; con un invito o un appuntamento dello stesso programma lo **sposta** (mai due). Delega: `appuntamenti_gestire` |
+| POST / DELETE | `/me/prevention-events/{id}/register` `{ shareContact? }` | iscrizione / annullamento. `shareContact` (default `false`): nome e telefono all'organizzatore solo con consenso. Delega: `supporto_richiedere` |
 | GET | `/me/profile` | dati, preferenze, delegati, persone assistite, consensi, associazioni, assistenza |
 | PATCH | `/me/preferences` | `contactPreference`, `preferredTimeBand`, `language`, `simplifiedCommunication`, `communicationNeeds`, `doNotContact` |
 | GET / POST | `/me/delegates` | POST `{ name, phone, relation, scopes[], confirm: true }` |
@@ -72,6 +75,9 @@ Blocchi: `text`, `appointment`, `slots`, `confirm` (con `actionId`), `associatio
 | GET | `/appointments?status&from&to&site` · PATCH `/appointments/{id}` `{ action: confirm\|cancel\|complete }` | ente |
 | GET | `/associations/dashboard` | ente (vista aggregata) o associazione (solo propri iscritti e ambiti) |
 | PATCH | `/support-requests/{id}` `{ status, response?, assignedTo? }` | associazione |
+| GET | `/prevention-events?all=1` | ente, associazione: anche bozze e annullati propri, sedi dell'ente, `myOrganizationId` |
+| POST · PATCH | `/prevention-events` · `/prevention-events/{id}` `{ …EventInput, status? }` | ente, associazione: crea in bozza, modifica, pubblica (servono le coordinate), annulla. Solo l'ente lega eventi alle proprie campagne e crea eventi con posti (mammografia, cervicale) |
+| POST | `/prevention-events/{id}/slots/generate` `{ days[], from, to, durationMin }` | ente organizzatore: genera i posti di un evento con posti |
 | GET | `/agents` · `/events?after&limit&type` · `/events/stream` (SSE: `event`, `pulse`, `ping`) | ente, admin, associazione (filtrati) |
 | GET | `/interventions` · POST `/interventions/{id}` `{ resolution }` | ente, admin |
 | GET | `/intelligence` · POST `/intelligence/analyze` · POST `/intelligence/proposals/{id}` | ente, admin |

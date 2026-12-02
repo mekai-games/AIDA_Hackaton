@@ -216,14 +216,14 @@ struct TodayView: View {
                 ) {
                     Avatar(name: referente, size: 48)
                 } onTap: {
-                    if ass.phone != nil { Directions.call(ass.phone) } else { router.tab = .association }
+                    if ass.phone != nil { Directions.call(ass.phone) } else { router.mostraAssociazione() }
                 }
                 Linea()
             } else if d.subject.isSelf, model.associazione != nil {
                 RigaPersona(titolo: "Collega un'associazione", sottotitolo: "Volontari che ti accompagnano") {
                     SimboloTondo(simbolo: "person.2", size: 48)
                 } onTap: {
-                    router.tab = .association
+                    router.mostraAssociazione()
                 }
                 Linea()
             }

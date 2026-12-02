@@ -1,6 +1,6 @@
 "use client";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ArrowLeft, BarChart3, ChevronsLeft, ChevronsRight, LogOut, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronsLeft, ChevronsRight, LogOut, MapPin, Megaphone, Moon, Orbit, Search, Settings, Sun, Sunrise, Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ const STAFF = ["institutional_operator", "administrator"];
 const NAV = [
   { group: "lavoro", href: "/control", label: "Oggi", icon: Sunrise, roles: STAFF },
   { group: "lavoro", href: "/control/persone", label: "Casi", icon: Users, roles: [...STAFF, "association_operator"] },
+  { group: "lavoro", href: "/control/eventi", label: "Eventi", icon: MapPin, roles: [...STAFF, "association_operator"] },
   { group: "lavoro", href: "/control/campagne", label: "Campagne", icon: Megaphone, roles: STAFF },
   { group: "aida", href: "/control/dal-vivo", label: "Dal vivo", icon: Orbit, roles: [...STAFF, "association_operator"] },
   { group: "aida", href: "/control/analisi", label: "Analisi", icon: BarChart3, roles: STAFF },
