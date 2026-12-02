@@ -2,6 +2,8 @@
 @import "./tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Schermi bassi (portatili): le pagine «in una schermata» stringono solo gli spazi vuoti. */
+@custom-variant basso (@media (max-height: 820px));
 
 @theme inline {
   --font-sans: var(--font-testo), ui-sans-serif, system-ui, sans-serif;

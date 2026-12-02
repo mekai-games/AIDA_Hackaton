@@ -113,7 +113,8 @@ export function ChannelBars({ data }: { data: { channel: string; label: string; 
 const DISTRICTS = ["Centro", "Periferia Est", "Colline", "Litorale"];
 const DCOL: Record<string, string> = { Centro: "var(--aida-teal)", "Periferia Est": "var(--aida-sage)", Colline: "var(--aida-coral)", Litorale: "var(--aida-mint)" };
 
-export function BarrierChart({ categories, byDistrict }: { categories: { key: string; name: string; n: number }[]; byDistrict: { district: string; key: string; n: number }[] }) {
+/** `riempi`: il grafico prende l'altezza del contenitore invece di crescere con le categorie. */
+export function BarrierChart({ categories, byDistrict, riempi = false }: { categories: { key: string; name: string; n: number }[]; byDistrict: { district: string; key: string; n: number }[]; riempi?: boolean }) {
   const [view, setView] = useState<"categoria" | "distretto">("distretto");
   const rows = categories.filter((c) => c.n > 0).map((c) => {
     const r: Record<string, string | number> = { name: c.name, total: c.n };
@@ -121,8 +122,8 @@ export function BarrierChart({ categories, byDistrict }: { categories: { key: st
     return r;
   });
   return (
-    <div>
-      <div className="mb-3 flex items-center justify-between gap-3">
+    <div className={cn(riempi && "flex h-full flex-col")}>
+      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
         <div className="flex flex-wrap gap-3 text-[12px] text-ink-3">
           {view === "distretto" && DISTRICTS.map((d) => (
             <span key={d} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: DCOL[d] }} />{d}</span>
@@ -136,7 +137,7 @@ export function BarrierChart({ categories, byDistrict }: { categories: { key: st
           ))}
         </div>
       </div>
-      <div style={{ height: Math.max(180, rows.length * 30 + 20) }}>
+      <div className={cn(riempi && "min-h-0 flex-1")} style={riempi ? undefined : { height: Math.max(180, rows.length * 30 + 20) }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }} barSize={14}>
             <XAxis type="number" hide allowDecimals={false} />
