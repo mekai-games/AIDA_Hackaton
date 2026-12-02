@@ -2,7 +2,7 @@
 
 Legenda: ✅ fatto e verificato · 🟡 fatto con limite dichiarato · ⏳ non fatto
 
-## P0 — Funzionalità essenziali della challenge
+## P0 — Funzionalità essenziali
 
 | Voce | Stato | Dove / verifica |
 |---|---|---|

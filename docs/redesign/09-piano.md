@@ -77,7 +77,6 @@ Una schermata è finita solo quando ha superato tutti i passi, non quando il cod
 | Rischio | Contromisura |
 |---|---|
 | Logo sfocato a grandi dimensioni (originale largo 190 px) | chiedere l'originale ad alta risoluzione o vettoriale; fino ad allora la presenza di Aida non supera i 72 pt sul web e i 96 pt su iOS |
-| Tempo insufficiente il giorno dell'evento | ordine per priorità della demo; le schermate non rifatte ereditano comunque i nuovi token |
+| Tempo insufficiente | ordine per priorità della demo; le schermate non rifatte ereditano comunque i nuovi token |
 | Scene legate allo scorrimento pesanti su portatili lenti | solo trasformazioni e tratti SVG; versione statica automatica se i fotogrammi scendono |
 | Rinomina delle sezioni del gestionale | reindirizzamenti dai vecchi indirizzi; nomi confermati prima di partire |
-| Regolamento dell'hackathon | sviluppo solo dall'inizio ufficiale; da chiarire con gli organizzatori l'uso del codice già scritto |
